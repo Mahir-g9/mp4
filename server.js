@@ -216,12 +216,13 @@ app.post('/api/render', async (req, res) => {
             process.stderr.write = origWrite;
         }
         job.browser = browser;
-        browser.on('disconnected', () => { if (!job.cancelled) log('💥 Chromium disconnected (crashed?). Check ~/renderer/server.log'); });
+        browser.on('disconnected', () => { if (!job.cancelled && job.browser) log('💥 Chromium disconnected (crashed?). Check ~/renderer/server.log'); });
         alive();
 
         const page = await browser.newPage();
         page.on('console', (m) => log(`🖥️ ${m.type()}: ${m.text().slice(0, 200)}`));
-        page.on('pageerror', (e) => log(`💥 Page error: ${String(e.message).slice(0, 200)}`));
+        const pageErrors = [];
+        page.on('pageerror', (e) => { pageErrors.push(String(e.message).slice(0, 200)); log(`💥 Page error: ${pageErrors[pageErrors.length - 1]}`); });
         page.on('error', (e) => log(`💥 Page crashed: ${e.message}`));
         // Chromium has no internet here: Node serves every http(s) file (CDN scripts, .glb, textures, phone files)
         let pending = 0, fetched = 0;
@@ -291,7 +292,7 @@ app.post('/api/render', async (req, res) => {
         });
         const hasSeek = info.seek;
         log(`🧪 seek: ${info.seek ? '✅' : '❌'} | WebGL: ${info.webgl ? '✅' : '❌ (frames will be blank)'} | canvas: ${info.canvases} | THREE: ${info.three ? '✅' : '❌'} | GLTFLoader: ${info.gltf ? '✅' : '❌'}`);
-        if (!hasSeek) log("⚠️ No window.seek(t). Rendering in real time (animation timing won't match).");
+        if (!hasSeek) throw new Error('window.seek(t) is not defined, so the video would only show the background. Page errors: ' + (pageErrors.slice(-3).join(' | ') || 'none'));
         await sleep(500);
 
         let firstBuf = null;
@@ -325,8 +326,8 @@ app.post('/api/render', async (req, res) => {
             if (!hasSeek) await sleep(1000 / FPS);
         }
 
-        await browser.close().catch(() => {});
         job.browser = null;
+        await browser.close().catch(() => {});
         alive();
 
         log("🎬 4/5 Stitching video with FFmpeg...");
