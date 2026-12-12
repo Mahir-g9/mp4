@@ -6,6 +6,12 @@ const { spawn, execSync } = require('child_process');
 const puppeteer = require('puppeteer-core');
 
 const FPS = 30;
+
+// Keep a rolling copy of Chromium's stderr so failures can show the real reason
+let stderrTail = '';
+const _origStderrWrite = process.stderr.write.bind(process.stderr);
+process.stderr.write = (c, ...a) => { stderrTail = (stderrTail + c).slice(-4000); return _origStderrWrite(c, ...a); };
+const recentChrome = (n = 8) => stderrTail.split('\n').filter((l) => l.trim() && !/inotify|bus\.cc|dbus/.test(l)).slice(-n).join('\n');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function findSpekoKey() {
@@ -44,7 +50,8 @@ const CHROME_ARGS = [
     '--disable-extensions',
     '--hide-scrollbars',
     '--mute-audio',
-    '--no-first-run'
+    '--no-first-run',
+    '--host-resolver-rules=MAP * ~NOTFOUND' // no internet inside Chromium: fail DNS instantly instead of hanging
 ];
 
 const app = express();
@@ -72,43 +79,6 @@ function runFfmpeg(args, job) {
         ff.on('error', reject);
         ff.on('close', (code) => code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}: ${err}`)));
     });
-}
-
-// Chromium on Termux can't reach the internet, so Node downloads CDN scripts and inlines them
-const scriptCache = new Map();
-async function fetchText(url) {
-    if (scriptCache.has(url)) return scriptCache.get(url);
-    const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const t = await r.text();
-    scriptCache.set(url, t);
-    return t;
-}
-async function inlineRemoteScripts(html, log) {
-    const re = /<script\b([^>]*?)\bsrc\s*=\s*["'](https?:\/\/[^"']+)["']([^>]*)>\s*<\/script>/gi;
-    for (const m of [...html.matchAll(re)]) {
-        const [full, pre, url, post] = m;
-        if (/type\s*=\s*["']module["']/i.test(pre + post)) continue;
-        try {
-            const code = await fetchText(url);
-            log(`⬇️ Inlined ${url.split('/').pop().split('?')[0]} (${Math.round(code.length / 1024)}KB)`);
-            html = html.replace(full, () => `<script>${code.replace(/<\/script/gi, '<\\/script')}</script>`);
-        } catch (e) { log(`⚠️ Could not download ${url}: ${e.message}`); }
-    }
-    const im = html.match(/(<script\b[^>]*type\s*=\s*["']importmap["'][^>]*>)([\s\S]*?)(<\/script>)/i);
-    if (im) {
-        try {
-            const map = JSON.parse(im[2]);
-            for (const [k, v] of Object.entries(map.imports || {})) {
-                if (!/^https?:\/\//.test(v)) continue;
-                const code = await fetchText(v);
-                map.imports[k] = 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
-                log(`⬇️ Inlined import "${k}" (${Math.round(code.length / 1024)}KB)`);
-            }
-            html = html.replace(im[0], () => im[1] + JSON.stringify(map) + im[3]);
-        } catch (e) { log(`⚠️ Importmap not inlined: ${e.message}`); }
-    }
-    return html;
 }
 
 app.post('/api/cancel', (req, res) => {
@@ -160,9 +130,6 @@ app.post('/api/render', async (req, res) => {
     try {
         if (!SPEKO_API_KEY) throw new Error('No Speko API key found (set SPEKO_API_KEY or ~/.speko_key)');
 
-        log("📦 Inlining CDN scripts...");
-        fs.writeFileSync(htmlPath, await inlineRemoteScripts(html, log));
-
         log("🎤 1/5 Generating voiceover via Speko...");
         const ttsRes = await fetch('https://api.speko.dev/v1/synthesize', {
             method: 'POST', headers: { 'Authorization': `Bearer ${SPEKO_API_KEY}`, 'Content-Type': 'application/json' },
@@ -208,17 +175,25 @@ app.post('/api/render', async (req, res) => {
         alive();
 
         const page = await browser.newPage();
-        await page.setRequestInterception(true);
-        page.on('request', (r) => (r.url().startsWith('http') ? r.abort() : r.continue())); // fail fast instead of hanging on the network
         page.on('console', (m) => log(`🖥️ ${m.type()}: ${m.text().slice(0, 200)}`));
         page.on('pageerror', (e) => log(`💥 Page error: ${String(e.message).slice(0, 200)}`));
+        page.on('error', (e) => log(`💥 Page crashed: ${e.message}`));
         page.on('requestfailed', (r) => log(`🚫 Request failed: ${r.url().slice(0, 100)}`));
 
-        log("🔗 Loading HTML (CDN scripts may take a while)...");
+        try {
+            const t = Date.now();
+            const r = await Promise.race([
+                page.evaluate(() => { const c = document.createElement('canvas'); return c.getContext('webgl') ? 'WebGL OK' : 'NO WebGL'; }),
+                sleep(15000).then(() => 'TIMEOUT (Chromium itself is stuck)')
+            ]);
+            log(`🧪 Blank-page test: ${r} (${Date.now() - t}ms)`);
+        } catch (e) { log(`🧪 Blank-page test failed: ${e.message}`); }
+
+        log("🔗 Loading HTML...");
         try {
             await page.goto(`file://${htmlPath}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
         } catch (e) {
-            log("⚠️ Page load timed out (CDN slow?). Continuing anyway...");
+            log("⚠️ Page load timed out. Chromium said:\n" + (recentChrome() || "(nothing)"));
         }
         alive();
 
