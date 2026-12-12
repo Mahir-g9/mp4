@@ -99,24 +99,33 @@ app.post('/api/render', async (req, res) => {
         await page.setViewport({ width: 1080, height: 1920 });
         
         log("🔗 Loading HTML...");
-        await page.goto(`file://${htmlPath}`, { waitUntil: 'domcontentloaded', timeout: 0 });
+        try {
+            await page.goto(`file://${htmlPath}`, { waitUntil: 'domcontentloaded', timeout: 15000 });
+        } catch (e) {
+            log("⚠️ Page load timed out (CDN slow?). Trying to continue...");
+        }
         
         const hasSeek = await page.evaluate(() => typeof window.seek === 'function');
         log(hasSeek ? "✅ Animation Controller (window.seek) found!" : "⚠️ No window.seek() found. Rendering in real-time (may be slow).");
 
         for (let i = 0; i < totalFrames; i++) {
             if (!activeJob) throw new Error("Cancelled by user"); // Stop if cancelled
-
+            
+            const t0 = Date.now(); // Start timer
+            
             if (hasSeek) await page.evaluate((t) => window.seek(t), i / 30);
             const framePath = path.join(framesDir, `frame_${String(i).padStart(4, '0')}.png`);
             await page.screenshot({ path: framePath });
+            
+            const ms = Date.now() - t0; // Stop timer
             
             // Send a preview image every 15 frames (0.5 seconds) so the user can see it
             if (i % 15 === 0) {
                 const b64 = fs.readFileSync(framePath).toString('base64');
                 preview(b64);
-                log(`🎞️ Frame ${i} / ${totalFrames} captured...`);
             }
+            
+            log(`🎞️ Frame ${i + 1} / ${totalFrames} took ${ms}ms`);
             
             if (!hasSeek) await new Promise(r => setTimeout(r, 1000/30));
         }
