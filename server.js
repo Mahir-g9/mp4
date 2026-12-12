@@ -143,14 +143,19 @@ app.post('/api/render', async (req, res) => {
 
         log(`📸 3/5 Launching Chromium (${totalFrames} frames, ${duration.toFixed(1)}s)...`);
         const browser = await puppeteer.launch({
-            executablePath: CHROME_PATH,
-            headless: true,
-            args: CHROME_ARGS,
-            userDataDir: path.join(workDir, 'profile'),
-            defaultViewport: { width: 1080, height: 1920, deviceScaleFactor: 1 },
-            timeout: 60000,
-            protocolTimeout: 180000
-        });
+    executablePath: CHROME_PATH,
+    headless: 'new',
+    args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage', // Prevents shared memory crashes
+        '--single-process',        // Crucial for Android memory limits
+        '--no-zygote',             // Stops Android from killing the zygote process
+        '--disable-gpu',
+        '--disable-accelerated-2d-canvas',
+        '--no-first-run'
+    ]
+});
         job.browser = browser;
         browser.on('disconnected', () => { if (!job.cancelled) log('💥 Chromium disconnected (crashed?). Try NO_SINGLE=1 node server.js'); });
         alive();
