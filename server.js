@@ -31,8 +31,7 @@ const CHROME_ARGS = [
     '--no-sandbox',
     '--disable-setuid-sandbox',
     '--disable-dev-shm-usage',
-    ...(process.env.SINGLE ? ['--single-process', '--no-zygote'] : ['--no-zygote']),
-    '--in-process-gpu',
+    ...(process.env.SINGLE ? ['--single-process', '--no-zygote'] : []),
     // Software WebGL (SwiftShader) so Three.js actually draws instead of a blank frame
     '--use-gl=angle',
     '--use-angle=swiftshader',
@@ -142,15 +141,28 @@ app.post('/api/render', async (req, res) => {
         alive();
 
         log(`📸 3/5 Launching Chromium (${totalFrames} frames, ${duration.toFixed(1)}s)...`);
-        const browser = await puppeteer.launch({
-            executablePath: CHROME_PATH,
-            headless: true,
-            args: CHROME_ARGS,
-            userDataDir: path.join(workDir, 'profile'),
-            defaultViewport: { width: 1080, height: 1920, deviceScaleFactor: 1 },
-            timeout: 60000,
-            protocolTimeout: 180000
-        });
+        // Capture Chromium's own stderr so a failed launch shows the real reason
+        let chromeErr = '';
+        const origWrite = process.stderr.write.bind(process.stderr);
+        process.stderr.write = (c, ...a) => { chromeErr = (chromeErr + c).slice(-2000); return origWrite(c, ...a); };
+        let browser;
+        try {
+            browser = await puppeteer.launch({
+                executablePath: CHROME_PATH,
+                headless: true,
+                dumpio: true,
+                args: CHROME_ARGS,
+                userDataDir: path.join(workDir, 'profile'),
+                defaultViewport: { width: 1080, height: 1920, deviceScaleFactor: 1 },
+                timeout: 120000,
+                protocolTimeout: 180000
+            });
+        } catch (e) {
+            log('🪵 Chromium output:\n' + (chromeErr.trim().split('\n').slice(-8).join('\n') || '(nothing printed)'));
+            throw e;
+        } finally {
+            process.stderr.write = origWrite;
+        }
         job.browser = browser;
         browser.on('disconnected', () => { if (!job.cancelled) log('💥 Chromium disconnected (crashed?). Check ~/renderer/server.log'); });
         alive();
