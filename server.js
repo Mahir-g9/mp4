@@ -63,6 +63,11 @@ const GL_MODES = [
 ];
 const START_MODE = Math.max(0, Math.min(GL_MODES.length - 1, Number(process.env.GL_MODE) || 0));
 
+// Termux preloads libtermux-exec.so into every process. Chromium re-launches itself for its GPU / network child
+// processes through the Android linker, which can't load that library ("CANNOT LINK EXECUTABLE") so those children
+// die, WebGL context is lost and files fail to load. Starting Chromium without LD_PRELOAD fixes it.
+const chromeEnv = (() => { const e = { ...process.env }; delete e.LD_PRELOAD; return e; })();
+
 const app = express();
 app.use(express.json({ limit: '50mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -212,6 +217,7 @@ app.post('/api/render', async (req, res) => {
                     headless: true,
                     dumpio: true,
                     args: [...CHROME_ARGS, ...mode.args],
+                    env: chromeEnv,
                     userDataDir: path.join(workDir, 'profile'),
                     defaultViewport: { width: 1080, height: 1920, deviceScaleFactor: 1 },
                     timeout: 120000,
@@ -228,7 +234,7 @@ app.post('/api/render', async (req, res) => {
             alive();
 
             page = await browser.newPage();
-            page.on('console', (m) => log(`🖥️ ${m.type()}: ${m.text().slice(0, 200)}`));
+            page.on('console', (m) => { if (!/GL Driver Message|GPU stall/.test(m.text())) log(`🖥️ ${m.type()}: ${m.text().slice(0, 200)}`); });
             const pageErrors = [];
             page.on('pageerror', (e) => { pageErrors.push(String(e.message).slice(0, 200)); log(`💥 Page error: ${pageErrors[pageErrors.length - 1]}`); });
             page.on('error', (e) => log(`💥 Page crashed: ${e.message}`));
