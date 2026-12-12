@@ -2,78 +2,113 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { execSync } = require('child_process');
+const { spawn, execSync } = require('child_process');
 const puppeteer = require('puppeteer-core');
 
-// --- Auto-discover SPEKO_API_KEY ---
+const FPS = 30;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 function findSpekoKey() {
     if (process.env.SPEKO_API_KEY) return process.env.SPEKO_API_KEY;
-    const paths = [
-        path.join(os.homedir(), '.config', 'speko', 'credentials.json'),
-        path.join(os.homedir(), '.speko_key')
-    ];
+    const paths = [path.join(os.homedir(), '.config', 'speko', 'credentials.json'), path.join(os.homedir(), '.speko_key')];
     for (const p of paths) {
         try {
-            const content = fs.readFileSync(p, 'utf8');
+            const c = fs.readFileSync(p, 'utf8');
             if (p.endsWith('.json')) {
-                const c = JSON.parse(content);
-                if (c.api_key) return c.api_key;
-                if (c.SPEKO_API_KEY) return c.SPEKO_API_KEY;
-            } else {
-                if (content.trim()) return content.trim();
-            }
-        } catch (e) {}
-    }
-    const profiles = ['.bashrc', '.zshrc', '.profile', '.env'];
-    for (const p of profiles) {
-        try {
-            const content = fs.readFileSync(path.join(os.homedir(), p), 'utf8');
-            const match = content.match(/SPEKO_API_KEY=["']?([^"'\s]+)["']?/);
-            if (match) return match[1];
+                const j = JSON.parse(c); if (j.api_key) return j.api_key; if (j.SPEKO_API_KEY) return j.SPEKO_API_KEY;
+            } else if (c.trim()) return c.trim();
         } catch (e) {}
     }
     return null;
 }
 
 const SPEKO_API_KEY = findSpekoKey();
-if (!SPEKO_API_KEY) {
-    console.error("❌ ERROR: Could not find SPEKO_API_KEY. Please set it in your environment.");
-    process.exit(1);
-}
-
-// Find Chromium
 let CHROME_PATH = '/data/data/com.termux/files/usr/bin/chromium';
-try {
-    CHROME_PATH = execSync('which chromium || which chromium-browser').toString().trim();
-} catch (e) {}
+try { CHROME_PATH = execSync('which chromium || which chromium-browser').toString().trim(); } catch (e) {}
+
+// Termux-friendly Chromium flags. Set NO_SINGLE=1 if Chromium crashes at launch.
+const CHROME_ARGS = [
+    '--no-sandbox',
+    '--disable-setuid-sandbox',
+    '--disable-dev-shm-usage',
+    ...(process.env.NO_SINGLE ? [] : ['--single-process', '--no-zygote']),
+    '--in-process-gpu',
+    // Software WebGL (SwiftShader) so Three.js actually draws instead of a blank frame
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--ignore-gpu-blocklist',
+    '--allow-file-access-from-files',
+    '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-extensions',
+    '--hide-scrollbars',
+    '--mute-audio',
+    '--no-first-run'
+];
 
 const app = express();
 app.use(express.json({ limit: '50mb' }));
-app.use(express.static('public'));
+app.use(express.static(path.join(__dirname, 'public')));
 
-// Helper to generate ASS subtitles
-function generateASS(text, duration, width, height) {
-    const words = text.trim().split(/\s+/).filter(Boolean);
-    if (words.length === 0) return '';
-    const chunks = [];
-    for (let i = 0; i < words.length; i += 4) chunks.push(words.slice(i, i + 4));
+let activeJob = null;
 
-    const header = `[Script Info]\nScriptType: v4.00+\nPlayResX: ${width}\nPlayResY: ${height}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,sans-serif,70,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,60,60,300,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n`;
-    let events = '';
-    const step = duration / chunks.length;
-    const fmt = (sec) => {
-        const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
-        return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.00`;
-    };
-    chunks.forEach((c, i) => {
-        events += `Dialogue: 0,${fmt(i * step)},${fmt((i + 1) * step)},Default,,0,0,0,,${c.join(' ')}\n`;
+function cancelJob(job) {
+    if (!job) return;
+    job.cancelled = true;
+    try { job.ffmpeg?.kill('SIGKILL'); } catch (e) {}
+    try { job.browser?.process()?.kill('SIGKILL'); } catch (e) {}
+    try { job.browser?.close().catch(() => {}); } catch (e) {}
+    if (activeJob === job) activeJob = null;
+}
+
+function runFfmpeg(args, job) {
+    return new Promise((resolve, reject) => {
+        // stdout ignored + stderr drained, otherwise ffmpeg can block on a full pipe and hang
+        const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', ...args], { stdio: ['ignore', 'ignore', 'pipe'] });
+        if (job) job.ffmpeg = ff;
+        let err = '';
+        ff.stderr.on('data', (d) => { err = (err + d).slice(-800); });
+        ff.on('error', reject);
+        ff.on('close', (code) => code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}: ${err}`)));
     });
+}
+
+app.post('/api/cancel', (req, res) => {
+    if (activeJob) { cancelJob(activeJob); return res.json({ success: true }); }
+    res.json({ success: false });
+});
+
+function generateASS(text, duration) {
+    const words = text.trim().split(/\s+/).filter(Boolean);
+    const chunks = []; for (let i = 0; i < words.length; i += 4) chunks.push(words.slice(i, i + 4));
+    const header = `[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,sans-serif,70,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,60,60,300,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n`;
+    let events = ''; const step = duration / chunks.length;
+    const fmt = (sec) => `${Math.floor(sec/3600)}:${String(Math.floor((sec%3600)/60)).padStart(2,'0')}:${String(Math.floor(sec%60)).padStart(2,'0')}.00`;
+    chunks.forEach((c, i) => { events += `Dialogue: 0,${fmt(i*step)},${fmt((i+1)*step)},Default,,0,0,0,,${c.join(' ')}\n`; });
     return header + events;
 }
 
 app.post('/api/render', async (req, res) => {
-    const { html, captions } = req.body;
+    const { html, captions } = req.body || {};
     if (!html || !captions) return res.status(400).json({ error: 'Missing HTML or captions' });
+
+    // ndjson (not text/plain) so Android Chrome doesn't buffer the first KB for MIME sniffing
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    const send = (data) => { if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(data) + '\n'); };
+    const log = (msg) => send({ type: 'log', message: msg });
+    const preview = (b64, frame) => send({ type: 'preview', image: b64, frame });
+
+    if (activeJob) cancelJob(activeJob);
+    const job = { cancelled: false, browser: null, ffmpeg: null };
+    activeJob = job;
+    res.on('close', () => { if (!res.writableEnded) cancelJob(job); });
+    const alive = () => { if (job.cancelled) throw new Error('Cancelled by user'); };
 
     const workDir = fs.mkdtempSync(path.join(os.homedir(), 'render-'));
     const htmlPath = path.join(workDir, 'index.html');
@@ -87,47 +122,132 @@ app.post('/api/render', async (req, res) => {
     fs.writeFileSync(htmlPath, html);
 
     try {
-        // 1. Speko Voice
+        if (!SPEKO_API_KEY) throw new Error('No Speko API key found (set SPEKO_API_KEY or ~/.speko_key)');
+
+        log("🎤 1/5 Generating voiceover via Speko...");
         const ttsRes = await fetch('https://api.speko.dev/v1/synthesize', {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${SPEKO_API_KEY}`, 'Content-Type': 'application/json' },
+            method: 'POST', headers: { 'Authorization': `Bearer ${SPEKO_API_KEY}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ text: captions, intent: { language: "en-US" }, voice: "google:Puck", speed: 1.0 })
         });
-        if (!ttsRes.ok) throw new Error(`Speko API failed: ${ttsRes.status}`);
+        if (!ttsRes.ok) throw new Error(`Speko API failed: ${ttsRes.status} ${(await ttsRes.text()).slice(0, 200)}`);
         fs.writeFileSync(rawAudioPath, Buffer.from(await ttsRes.arrayBuffer()));
+        alive();
 
-        // 2. Audio Conversion
-        execSync(`ffmpeg -y -f s16le -ar 24000 -ac 1 -i "${rawAudioPath}" -c:a aac -b:a 192k "${audioPath}"`);
+        log("🔊 2/5 Converting audio...");
+        await runFfmpeg(['-f', 's16le', '-ar', '24000', '-ac', '1', '-i', rawAudioPath, '-c:a', 'aac', '-b:a', '192k', audioPath], job);
+
         const duration = parseFloat(execSync(`ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "${audioPath}"`).toString().trim());
-        const totalFrames = Math.ceil(duration * 30);
-        
-        // 3. Captions
-        fs.writeFileSync(assPath, generateASS(captions, duration, 1080, 1920));
+        const totalFrames = Math.ceil(duration * FPS);
+        fs.writeFileSync(assPath, generateASS(captions, duration));
+        alive();
 
-        // 4. Chromium Recording
-        const browser = await puppeteer.launch({ executablePath: CHROME_PATH, args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu', '--disable-dev-shm-usage'] });
+        log(`📸 3/5 Launching Chromium (${totalFrames} frames, ${duration.toFixed(1)}s)...`);
+        const browser = await puppeteer.launch({
+    executablePath: CHROME_PATH,
+    headless: 'new',
+    args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage', // Prevents shared memory crashes
+        '--single-process',        // Crucial for Android memory limits
+        '--no-zygote',             // Stops Android from killing the zygote process
+        '--disable-gpu',
+        '--disable-accelerated-2d-canvas',
+        '--no-first-run'
+    ]
+});
+        job.browser = browser;
+        browser.on('disconnected', () => { if (!job.cancelled) log('💥 Chromium disconnected (crashed?). Try NO_SINGLE=1 node server.js'); });
+        alive();
+
         const page = await browser.newPage();
-        await page.setViewport({ width: 1080, height: 1920 });
-        await page.goto(`file://${htmlPath}`, { waitUntil: 'domcontentloaded', timeout: 0 });
+        page.on('console', (m) => log(`🖥️ ${m.type()}: ${m.text().slice(0, 200)}`));
+        page.on('pageerror', (e) => log(`💥 Page error: ${String(e.message).slice(0, 200)}`));
+        page.on('requestfailed', (r) => log(`🚫 Request failed: ${r.url().slice(0, 100)}`));
 
-        const hasSeek = await page.evaluate(() => typeof window.seek === 'function');
-
-        for (let i = 0; i < totalFrames; i++) {
-            if (hasSeek) await page.evaluate((t) => window.seek(t), i / 30);
-            await page.screenshot({ path: path.join(framesDir, `frame_${String(i).padStart(4, '0')}.png`) });
-            if (!hasSeek) await new Promise(r => setTimeout(r, 1000/30));
+        log("🔗 Loading HTML (CDN scripts may take a while)...");
+        try {
+            await page.goto(`file://${htmlPath}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        } catch (e) {
+            log("⚠️ Page load timed out (CDN slow?). Continuing anyway...");
         }
-        await browser.close();
+        alive();
 
-        // 5. FFmpeg Stitch
-        execSync(`ffmpeg -y -framerate 30 -i "${framesDir}/frame_%04d.png" -i "${audioPath}" -vf "ass=${assPath}" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "${outPath}"`);
+        try {
+            await page.waitForFunction('typeof window.seek === "function"', { timeout: 20000 });
+        } catch (e) {
+            log("⚠️ window.seek not found after 20s.");
+        }
 
-        res.sendFile(outPath, () => fs.rmSync(workDir, { recursive: true, force: true }));
+        const info = await page.evaluate(() => {
+            const c = document.createElement('canvas');
+            const gl = c.getContext('webgl2') || c.getContext('webgl');
+            return { seek: typeof window.seek === 'function', webgl: !!gl, canvases: document.querySelectorAll('canvas').length, three: typeof THREE !== 'undefined' };
+        });
+        const hasSeek = info.seek;
+        log(`🧪 seek: ${info.seek ? '✅' : '❌'} | WebGL: ${info.webgl ? '✅' : '❌ (frames will be blank)'} | canvas: ${info.canvases} | THREE: ${info.three ? '✅' : '❌'}`);
+        if (!hasSeek) log("⚠️ No window.seek(t). Rendering in real time (animation timing won't match).");
+        await sleep(500);
+
+        let firstBuf = null;
+        for (let i = 0; i < totalFrames; i++) {
+            alive();
+            const t0 = Date.now();
+
+            if (hasSeek) {
+                await page.evaluate(async (t) => {
+                    await window.seek(t);
+                    await Promise.race([
+                        new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+                        new Promise((r) => setTimeout(r, 150))
+                    ]);
+                }, i / FPS);
+            }
+
+            const framePath = path.join(framesDir, `frame_${String(i).padStart(5, '0')}.jpg`);
+            await page.screenshot({ path: framePath, type: 'jpeg', quality: 90, optimizeForSpeed: true });
+            const ms = Date.now() - t0;
+
+            if (i === 0 || i % 10 === 0 || i === totalFrames - 1) {
+                const buf = fs.readFileSync(framePath);
+                preview(buf.toString('base64'), i + 1);
+                if (i === 0) firstBuf = buf;
+                else if (i === 10 && firstBuf && buf.equals(firstBuf)) log('⚠️ Frame 11 is IDENTICAL to frame 1 — animation or seek() is not updating the scene.');
+            }
+            if (i < 3 || i % 10 === 0 || i === totalFrames - 1) {
+                log(`🎞️ Frame ${i + 1} / ${totalFrames} (${ms}ms, ${Math.round(fs.statSync(framePath).size / 1024)}KB)`);
+            }
+            if (!hasSeek) await sleep(1000 / FPS);
+        }
+
+        await browser.close().catch(() => {});
+        job.browser = null;
+        alive();
+
+        log("🎬 4/5 Stitching video with FFmpeg...");
+        await runFfmpeg([
+            '-framerate', String(FPS), '-i', `${framesDir}/frame_%05d.jpg`, '-i', audioPath,
+            '-vf', `ass=${assPath}`,
+            '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac', '-shortest', '-movflags', '+faststart', outPath
+        ], job);
+
+        log("📦 5/5 Finalizing...");
+        send({ type: 'done', video: fs.readFileSync(outPath).toString('base64') });
     } catch (err) {
         console.error(err);
-        res.status(500).json({ error: err.message });
-        fs.rmSync(workDir, { recursive: true, force: true });
+        if (!job.cancelled) log(`❌ Error: ${err.message}`);
+    } finally {
+        cancelJob(job);
+        try { fs.rmSync(workDir, { recursive: true, force: true }); } catch (e) {}
+        res.end();
     }
 });
+
+const shutdown = () => { cancelJob(activeJob); setTimeout(() => process.exit(0), 300); };
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+process.on('uncaughtException', (e) => console.error('uncaught:', e));
+process.on('unhandledRejection', (e) => console.error('unhandled:', e));
 
 app.listen(3000, () => console.log('✅ Server running at http://localhost:3000'));
