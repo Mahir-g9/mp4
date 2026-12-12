@@ -7,6 +7,10 @@ const puppeteer = require('puppeteer-core');
 
 const FPS = 30;
 
+// Phone files for the page: http://assets.local/<path inside this folder>
+const ASSETS_DIR = path.resolve(process.env.ASSETS_DIR || path.join(os.homedir(), 'storage', 'shared', 'Yt videos assets'));
+const MIME = { '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.js': 'text/javascript', '.mp3': 'audio/mpeg' };
+
 // Keep a rolling copy of Chromium's stderr so failures can show the real reason
 let stderrTail = '';
 const _origStderrWrite = process.stderr.write.bind(process.stderr);
@@ -167,6 +171,7 @@ app.post('/api/render', async (req, res) => {
     try {
         if (!SPEKO_API_KEY) throw new Error('No Speko API key found (set SPEKO_API_KEY or ~/.speko_key)');
 
+        if (!fs.existsSync(ASSETS_DIR)) log(`⚠️ Assets folder not found: ${ASSETS_DIR} (run termux-setup-storage once)`);
         log("📦 Inlining CDN scripts...");
         const finalHtml = await inlineRemoteScripts(html, log);
 
@@ -218,6 +223,37 @@ app.post('/api/render', async (req, res) => {
         page.on('console', (m) => log(`🖥️ ${m.type()}: ${m.text().slice(0, 200)}`));
         page.on('pageerror', (e) => log(`💥 Page error: ${String(e.message).slice(0, 200)}`));
         page.on('error', (e) => log(`💥 Page crashed: ${e.message}`));
+        // Chromium has no internet here: Node serves every http(s) file (CDN scripts, .glb, textures, phone files)
+        let pending = 0, fetched = 0;
+        const reqCache = new Map();
+        await page.setRequestInterception(true);
+        page.on('request', async (r) => {
+            const url = r.url();
+            if (!url.startsWith('http')) return r.continue();
+            pending++;
+            try {
+                let hit = reqCache.get(url);
+                if (!hit && new URL(url).hostname === 'assets.local') {
+                    const file = path.resolve(ASSETS_DIR, decodeURIComponent(new URL(url).pathname).replace(/^\/+/, ''));
+                    if (!file.startsWith(ASSETS_DIR + path.sep) || !fs.existsSync(file)) throw new Error(`file not found: ${file}`);
+                    hit = { status: 200, type: MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', body: fs.readFileSync(file) };
+                    reqCache.set(url, hit);
+                    fetched++;
+                    log(`📁 ${path.basename(file)} (${Math.round(hit.body.length / 1024)}KB, from phone)`);
+                }
+                if (!hit) {
+                    const resp = await fetch(url, { signal: AbortSignal.timeout(60000) });
+                    hit = { status: resp.status, type: resp.headers.get('content-type') || 'application/octet-stream', body: Buffer.from(await resp.arrayBuffer()) };
+                    reqCache.set(url, hit);
+                    fetched++;
+                    log(`🌐 ${url.split('/').pop().split('?')[0]} (${Math.round(hit.body.length / 1024)}KB, HTTP ${hit.status})`);
+                }
+                await r.respond({ status: hit.status, contentType: hit.type, headers: { 'Access-Control-Allow-Origin': '*' }, body: hit.body });
+            } catch (e) {
+                log(`🚫 ${url.slice(0, 80)}: ${e.message}`);
+                try { await r.abort(); } catch (_) {}
+            } finally { pending--; }
+        });
         page.on('requestfailed', (r) => log(`🚫 Request failed: ${r.url().slice(0, 100)}`));
 
         try {
@@ -243,13 +279,18 @@ app.post('/api/render', async (req, res) => {
             log("⚠️ window.seek not found after 20s.");
         }
 
+        // wait until models/textures finished loading (1s of no pending requests, max 60s)
+        for (let quiet = 0, waited = 0; quiet < 5 && waited < 60000; waited += 200) { quiet = pending === 0 ? quiet + 1 : 0; await sleep(200); }
+        log(`🌐 Page loaded ${fetched} files`);
+        await sleep(1000); // let models finish parsing
+
         const info = await page.evaluate(() => {
             const c = document.createElement('canvas');
             const gl = c.getContext('webgl2') || c.getContext('webgl');
-            return { seek: typeof window.seek === 'function', webgl: !!gl, canvases: document.querySelectorAll('canvas').length, three: typeof THREE !== 'undefined' };
+            return { seek: typeof window.seek === 'function', webgl: !!gl, canvases: document.querySelectorAll('canvas').length, three: typeof THREE !== 'undefined', gltf: typeof THREE !== 'undefined' && !!THREE.GLTFLoader };
         });
         const hasSeek = info.seek;
-        log(`🧪 seek: ${info.seek ? '✅' : '❌'} | WebGL: ${info.webgl ? '✅' : '❌ (frames will be blank)'} | canvas: ${info.canvases} | THREE: ${info.three ? '✅' : '❌'}`);
+        log(`🧪 seek: ${info.seek ? '✅' : '❌'} | WebGL: ${info.webgl ? '✅' : '❌ (frames will be blank)'} | canvas: ${info.canvases} | THREE: ${info.three ? '✅' : '❌'} | GLTFLoader: ${info.gltf ? '✅' : '❌'}`);
         if (!hasSeek) log("⚠️ No window.seek(t). Rendering in real time (animation timing won't match).");
         await sleep(500);
 
