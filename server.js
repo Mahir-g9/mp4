@@ -260,11 +260,26 @@ app.post('/api/render', async (req, res) => {
         try {
             const t = Date.now();
             const r = await Promise.race([
-                page.evaluate(() => { const c = document.createElement('canvas'); return c.getContext('webgl') ? 'WebGL OK' : 'NO WebGL'; }),
+                page.evaluate(() => 'page OK'),
                 sleep(15000).then(() => 'TIMEOUT (Chromium itself is stuck)')
             ]);
             log(`🧪 Blank-page test: ${r} (${Date.now() - t}ms)`);
         } catch (e) { log(`🧪 Blank-page test failed: ${e.message}`); }
+
+        // Termux SwiftShader often fails WebGL2 and then loses the whole GL channel. Block it so Three.js falls back
+        // to WebGL1 (Three r128-r162). Set WEBGL2=1 to allow it. Also records every context the page asks for.
+        const glPatch = (allow2) => {
+            window.__gl = [];
+            const orig = HTMLCanvasElement.prototype.getContext;
+            HTMLCanvasElement.prototype.getContext = function (type, ...a) {
+                if (type === 'webgl2' && !allow2) { window.__gl.push('webgl2 blocked'); return null; }
+                const ctx = orig.call(this, type, ...a);
+                if (/webgl/.test(String(type))) window.__gl.push(`${type} ${ctx ? 'ok' : 'FAILED'}`);
+                return ctx;
+            };
+        };
+        await page.evaluateOnNewDocument(glPatch, !!process.env.WEBGL2);
+        await page.evaluate(glPatch, !!process.env.WEBGL2);
 
         log("🔗 Loading HTML...");
         try {
@@ -286,13 +301,11 @@ app.post('/api/render', async (req, res) => {
         await sleep(1000); // let models finish parsing
 
         const info = await page.evaluate(() => {
-            const c = document.createElement('canvas');
-            const gl = c.getContext('webgl2') || c.getContext('webgl');
-            return { seek: typeof window.seek === 'function', webgl: !!gl, canvases: document.querySelectorAll('canvas').length, three: typeof THREE !== 'undefined', gltf: typeof THREE !== 'undefined' && !!THREE.GLTFLoader };
+            return { seek: typeof window.seek === 'function', gl: window.__gl || [], canvases: document.querySelectorAll('canvas').length, three: typeof THREE !== 'undefined', gltf: typeof THREE !== 'undefined' && !!THREE.GLTFLoader };
         });
         const hasSeek = info.seek;
-        log(`🧪 seek: ${info.seek ? '✅' : '❌'} | WebGL: ${info.webgl ? '✅' : '❌ (frames will be blank)'} | canvas: ${info.canvases} | THREE: ${info.three ? '✅' : '❌'} | GLTFLoader: ${info.gltf ? '✅' : '❌'}`);
-        if (!hasSeek) throw new Error('window.seek(t) is not defined, so the video would only show the background. Page errors: ' + (pageErrors.slice(-3).join(' | ') || 'none'));
+        log(`🧪 seek: ${info.seek ? '✅' : '❌'} | WebGL asks: ${info.gl.join(', ') || 'none'} | canvas: ${info.canvases} | THREE: ${info.three ? '✅' : '❌'} | GLTFLoader: ${info.gltf ? '✅' : '❌'}`);
+        if (!hasSeek) throw new Error('window.seek(t) is not defined, so the video would only show the background. Page errors: ' + (pageErrors.slice(-3).join(' | ') || 'none') + '. Chromium: ' + (recentChrome(5) || 'nothing') + '. WebGL asks: ' + (info.gl.join(', ') || 'none'));
         await sleep(500);
 
         let firstBuf = null;
