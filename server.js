@@ -26,12 +26,12 @@ const SPEKO_API_KEY = findSpekoKey();
 let CHROME_PATH = '/data/data/com.termux/files/usr/bin/chromium';
 try { CHROME_PATH = execSync('which chromium || which chromium-browser').toString().trim(); } catch (e) {}
 
-// Termux-friendly Chromium flags. Set NO_SINGLE=1 if Chromium crashes at launch.
+// Termux-friendly Chromium flags. --single-process crashes new headless after page load, so it's opt-in: SINGLE=1 node server.js
 const CHROME_ARGS = [
     '--no-sandbox',
     '--disable-setuid-sandbox',
     '--disable-dev-shm-usage',
-    ...(process.env.NO_SINGLE ? [] : ['--single-process', '--no-zygote']),
+    ...(process.env.SINGLE ? ['--single-process', '--no-zygote'] : ['--no-zygote']),
     '--in-process-gpu',
     // Software WebGL (SwiftShader) so Three.js actually draws instead of a blank frame
     '--use-gl=angle',
@@ -143,21 +143,16 @@ app.post('/api/render', async (req, res) => {
 
         log(`📸 3/5 Launching Chromium (${totalFrames} frames, ${duration.toFixed(1)}s)...`);
         const browser = await puppeteer.launch({
-    executablePath: CHROME_PATH,
-    headless: 'new',
-    args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage', // Prevents shared memory crashes
-        '--single-process',        // Crucial for Android memory limits
-        '--no-zygote',             // Stops Android from killing the zygote process
-        '--disable-gpu',
-        '--disable-accelerated-2d-canvas',
-        '--no-first-run'
-    ]
-});
+            executablePath: CHROME_PATH,
+            headless: true,
+            args: CHROME_ARGS,
+            userDataDir: path.join(workDir, 'profile'),
+            defaultViewport: { width: 1080, height: 1920, deviceScaleFactor: 1 },
+            timeout: 60000,
+            protocolTimeout: 180000
+        });
         job.browser = browser;
-        browser.on('disconnected', () => { if (!job.cancelled) log('💥 Chromium disconnected (crashed?). Try NO_SINGLE=1 node server.js'); });
+        browser.on('disconnected', () => { if (!job.cancelled) log('💥 Chromium disconnected (crashed?). Check ~/renderer/server.log'); });
         alive();
 
         const page = await browser.newPage();
