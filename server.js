@@ -81,6 +81,43 @@ function runFfmpeg(args, job) {
     });
 }
 
+// Chromium on Termux can't reach the internet, so Node downloads CDN scripts and inlines them
+const scriptCache = new Map();
+async function fetchText(url) {
+    if (scriptCache.has(url)) return scriptCache.get(url);
+    const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const t = await r.text();
+    scriptCache.set(url, t);
+    return t;
+}
+async function inlineRemoteScripts(html, log) {
+    const re = /<script\b([^>]*?)\bsrc\s*=\s*["'](https?:\/\/[^"']+)["']([^>]*)>\s*<\/script>/gi;
+    for (const m of [...html.matchAll(re)]) {
+        const [full, pre, url, post] = m;
+        if (/type\s*=\s*["']module["']/i.test(pre + post)) continue;
+        try {
+            const code = await fetchText(url);
+            log(`⬇️ Inlined ${url.split('/').pop().split('?')[0]} (${Math.round(code.length / 1024)}KB)`);
+            html = html.replace(full, () => `<script>${code.replace(/<\/script/gi, '<\\/script')}</script>`);
+        } catch (e) { log(`⚠️ Could not download ${url}: ${e.message}`); }
+    }
+    const im = html.match(/(<script\b[^>]*type\s*=\s*["']importmap["'][^>]*>)([\s\S]*?)(<\/script>)/i);
+    if (im) {
+        try {
+            const map = JSON.parse(im[2]);
+            for (const [k, v] of Object.entries(map.imports || {})) {
+                if (!/^https?:\/\//.test(v)) continue;
+                const code = await fetchText(v);
+                map.imports[k] = 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
+                log(`⬇️ Inlined import "${k}" (${Math.round(code.length / 1024)}KB)`);
+            }
+            html = html.replace(im[0], () => im[1] + JSON.stringify(map) + im[3]);
+        } catch (e) { log(`⚠️ Importmap not inlined: ${e.message}`); }
+    }
+    return html;
+}
+
 app.post('/api/cancel', (req, res) => {
     if (activeJob) { cancelJob(activeJob); return res.json({ success: true }); }
     res.json({ success: false });
@@ -129,6 +166,9 @@ app.post('/api/render', async (req, res) => {
 
     try {
         if (!SPEKO_API_KEY) throw new Error('No Speko API key found (set SPEKO_API_KEY or ~/.speko_key)');
+
+        log("📦 Inlining CDN scripts...");
+        const finalHtml = await inlineRemoteScripts(html, log);
 
         log("🎤 1/5 Generating voiceover via Speko...");
         const ttsRes = await fetch('https://api.speko.dev/v1/synthesize', {
@@ -191,7 +231,7 @@ app.post('/api/render', async (req, res) => {
 
         log("🔗 Loading HTML...");
         try {
-            await page.goto(`file://${htmlPath}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+            await page.setContent(finalHtml, { waitUntil: 'domcontentloaded', timeout: 30000 }); // no file:// navigation
         } catch (e) {
             log("⚠️ Page load timed out. Chromium said:\n" + (recentChrome() || "(nothing)"));
         }
