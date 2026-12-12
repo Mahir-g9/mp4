@@ -5,6 +5,9 @@ const os = require('os');
 const { spawn, execSync } = require('child_process');
 const puppeteer = require('puppeteer-core');
 
+const FPS = 30;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 function findSpekoKey() {
     if (process.env.SPEKO_API_KEY) return process.env.SPEKO_API_KEY;
     const paths = [path.join(os.homedir(), '.config', 'speko', 'credentials.json'), path.join(os.homedir(), '.speko_key')];
@@ -23,19 +26,57 @@ const SPEKO_API_KEY = findSpekoKey();
 let CHROME_PATH = '/data/data/com.termux/files/usr/bin/chromium';
 try { CHROME_PATH = execSync('which chromium || which chromium-browser').toString().trim(); } catch (e) {}
 
+// Termux-friendly Chromium flags. Set NO_SINGLE=1 if Chromium crashes at launch.
+const CHROME_ARGS = [
+    '--no-sandbox',
+    '--disable-setuid-sandbox',
+    '--disable-dev-shm-usage',
+    ...(process.env.NO_SINGLE ? [] : ['--single-process', '--no-zygote']),
+    '--in-process-gpu',
+    // Software WebGL (SwiftShader) so Three.js actually draws instead of a blank frame
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--ignore-gpu-blocklist',
+    '--allow-file-access-from-files',
+    '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-extensions',
+    '--hide-scrollbars',
+    '--mute-audio',
+    '--no-first-run'
+];
+
 const app = express();
 app.use(express.json({ limit: '50mb' }));
-app.use(express.static('public'));
+app.use(express.static(path.join(__dirname, 'public')));
 
-let activeJob = null; // Keeps track of the current process to allow cancelling
+let activeJob = null;
+
+function cancelJob(job) {
+    if (!job) return;
+    job.cancelled = true;
+    try { job.ffmpeg?.kill('SIGKILL'); } catch (e) {}
+    try { job.browser?.process()?.kill('SIGKILL'); } catch (e) {}
+    try { job.browser?.close().catch(() => {}); } catch (e) {}
+    if (activeJob === job) activeJob = null;
+}
+
+function runFfmpeg(args, job) {
+    return new Promise((resolve, reject) => {
+        // stdout ignored + stderr drained, otherwise ffmpeg can block on a full pipe and hang
+        const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', ...args], { stdio: ['ignore', 'ignore', 'pipe'] });
+        if (job) job.ffmpeg = ff;
+        let err = '';
+        ff.stderr.on('data', (d) => { err = (err + d).slice(-800); });
+        ff.on('error', reject);
+        ff.on('close', (code) => code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}: ${err}`)));
+    });
+}
 
 app.post('/api/cancel', (req, res) => {
-    if (activeJob) {
-        try { activeJob.browser?.close(); } catch(e){}
-        try { activeJob.ffmpeg?.kill('SIGKILL'); } catch(e){}
-        activeJob = null;
-        return res.json({ success: true });
-    }
+    if (activeJob) { cancelJob(activeJob); return res.json({ success: true }); }
     res.json({ success: false });
 });
 
@@ -50,15 +91,24 @@ function generateASS(text, duration) {
 }
 
 app.post('/api/render', async (req, res) => {
-    const { html, captions } = req.body;
+    const { html, captions } = req.body || {};
     if (!html || !captions) return res.status(400).json({ error: 'Missing HTML or captions' });
 
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.setHeader('Transfer-Encoding', 'chunked');
-    
-    const send = (data) => res.write(JSON.stringify(data) + '\n');
+    // ndjson (not text/plain) so Android Chrome doesn't buffer the first KB for MIME sniffing
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    const send = (data) => { if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(data) + '\n'); };
     const log = (msg) => send({ type: 'log', message: msg });
-    const preview = (b64) => send({ type: 'preview', image: b64 });
+    const preview = (b64, frame) => send({ type: 'preview', image: b64, frame });
+
+    if (activeJob) cancelJob(activeJob);
+    const job = { cancelled: false, browser: null, ffmpeg: null };
+    activeJob = job;
+    res.on('close', () => { if (!res.writableEnded) cancelJob(job); });
+    const alive = () => { if (job.cancelled) throw new Error('Cancelled by user'); };
 
     const workDir = fs.mkdtempSync(path.join(os.homedir(), 'render-'));
     const htmlPath = path.join(workDir, 'index.html');
@@ -70,92 +120,129 @@ app.post('/api/render', async (req, res) => {
 
     fs.mkdirSync(framesDir);
     fs.writeFileSync(htmlPath, html);
-    activeJob = { browser: null, ffmpeg: null };
 
     try {
+        if (!SPEKO_API_KEY) throw new Error('No Speko API key found (set SPEKO_API_KEY or ~/.speko_key)');
+
         log("🎤 1/5 Generating voiceover via Speko...");
         const ttsRes = await fetch('https://api.speko.dev/v1/synthesize', {
             method: 'POST', headers: { 'Authorization': `Bearer ${SPEKO_API_KEY}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ text: captions, intent: { language: "en-US" }, voice: "google:Puck", speed: 1.0 })
         });
-        if (!ttsRes.ok) throw new Error(`Speko API failed: ${ttsRes.status}`);
+        if (!ttsRes.ok) throw new Error(`Speko API failed: ${ttsRes.status} ${(await ttsRes.text()).slice(0, 200)}`);
         fs.writeFileSync(rawAudioPath, Buffer.from(await ttsRes.arrayBuffer()));
+        alive();
 
         log("🔊 2/5 Converting audio...");
-        await new Promise((resolve, reject) => {
-            const ff = spawn('ffmpeg', ['-y', '-f', 's16le', '-ar', '24000', '-ac', '1', '-i', rawAudioPath, '-c:a', 'aac', '-b:a', '192k', audioPath]);
-            ff.on('close', (code) => code === 0 ? resolve() : reject(new Error('Audio conversion failed')));
-        });
-        
+        await runFfmpeg(['-f', 's16le', '-ar', '24000', '-ac', '1', '-i', rawAudioPath, '-c:a', 'aac', '-b:a', '192k', audioPath], job);
+
         const duration = parseFloat(execSync(`ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "${audioPath}"`).toString().trim());
-        const totalFrames = Math.ceil(duration * 30);
+        const totalFrames = Math.ceil(duration * FPS);
         fs.writeFileSync(assPath, generateASS(captions, duration));
+        alive();
 
-        log(`📸 3/5 Launching Chromium to capture ${totalFrames} frames...`);
-        const browser = await puppeteer.launch({ executablePath: CHROME_PATH, args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'] });
-        activeJob.browser = browser;
-        
-        const page = await browser.newPage();
-        await page.setViewport({ width: 1080, height: 1920 });
-        
-        log("🔗 Loading HTML...");
-        try {
-            await page.goto(`file://${htmlPath}`, { waitUntil: 'domcontentloaded', timeout: 15000 });
-        } catch (e) {
-            log("⚠️ Page load timed out (CDN slow?). Trying to continue...");
-        }
-        
-        const hasSeek = await page.evaluate(() => typeof window.seek === 'function');
-        log(hasSeek ? "✅ Animation Controller (window.seek) found!" : "⚠️ No window.seek() found. Rendering in real-time (may be slow).");
-
-        for (let i = 0; i < totalFrames; i++) {
-            if (!activeJob) throw new Error("Cancelled by user"); // Stop if cancelled
-            
-            const t0 = Date.now(); // Start timer
-            
-            if (hasSeek) await page.evaluate((t) => window.seek(t), i / 30);
-            const framePath = path.join(framesDir, `frame_${String(i).padStart(4, '0')}.png`);
-            await page.screenshot({ path: framePath });
-            
-            const ms = Date.now() - t0; // Stop timer
-            
-            // Send a preview image every 15 frames (0.5 seconds) so the user can see it
-            if (i % 15 === 0) {
-                const b64 = fs.readFileSync(framePath).toString('base64');
-                preview(b64);
-            }
-            
-            log(`🎞️ Frame ${i + 1} / ${totalFrames} took ${ms}ms`);
-            
-            if (!hasSeek) await new Promise(r => setTimeout(r, 1000/30));
-        }
-        
-        await browser.close();
-        activeJob.browser = null;
-        
-        log("🎬 4/5 Stitching video with FFmpeg...");
-        await new Promise((resolve, reject) => {
-            const ff = spawn('ffmpeg', ['-y', '-framerate', '30', '-i', `${framesDir}/frame_%04d.png`, '-i', audioPath, '-vf', `ass=${assPath}`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', outPath]);
-            activeJob.ffmpeg = ff;
-            ff.on('close', (code) => code === 0 ? resolve() : reject(new Error('Video stitching failed')));
+        log(`📸 3/5 Launching Chromium (${totalFrames} frames, ${duration.toFixed(1)}s)...`);
+        const browser = await puppeteer.launch({
+            executablePath: CHROME_PATH,
+            headless: true,
+            args: CHROME_ARGS,
+            userDataDir: path.join(workDir, 'profile'),
+            defaultViewport: { width: 1080, height: 1920, deviceScaleFactor: 1 },
+            timeout: 60000,
+            protocolTimeout: 180000
         });
-        
+        job.browser = browser;
+        browser.on('disconnected', () => { if (!job.cancelled) log('💥 Chromium disconnected (crashed?). Try NO_SINGLE=1 node server.js'); });
+        alive();
+
+        const page = await browser.newPage();
+        page.on('console', (m) => log(`🖥️ ${m.type()}: ${m.text().slice(0, 200)}`));
+        page.on('pageerror', (e) => log(`💥 Page error: ${String(e.message).slice(0, 200)}`));
+        page.on('requestfailed', (r) => log(`🚫 Request failed: ${r.url().slice(0, 100)}`));
+
+        log("🔗 Loading HTML (CDN scripts may take a while)...");
+        try {
+            await page.goto(`file://${htmlPath}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        } catch (e) {
+            log("⚠️ Page load timed out (CDN slow?). Continuing anyway...");
+        }
+        alive();
+
+        try {
+            await page.waitForFunction('typeof window.seek === "function"', { timeout: 20000 });
+        } catch (e) {
+            log("⚠️ window.seek not found after 20s.");
+        }
+
+        const info = await page.evaluate(() => {
+            const c = document.createElement('canvas');
+            const gl = c.getContext('webgl2') || c.getContext('webgl');
+            return { seek: typeof window.seek === 'function', webgl: !!gl, canvases: document.querySelectorAll('canvas').length, three: typeof THREE !== 'undefined' };
+        });
+        const hasSeek = info.seek;
+        log(`🧪 seek: ${info.seek ? '✅' : '❌'} | WebGL: ${info.webgl ? '✅' : '❌ (frames will be blank)'} | canvas: ${info.canvases} | THREE: ${info.three ? '✅' : '❌'}`);
+        if (!hasSeek) log("⚠️ No window.seek(t). Rendering in real time (animation timing won't match).");
+        await sleep(500);
+
+        let firstBuf = null;
+        for (let i = 0; i < totalFrames; i++) {
+            alive();
+            const t0 = Date.now();
+
+            if (hasSeek) {
+                await page.evaluate(async (t) => {
+                    await window.seek(t);
+                    await Promise.race([
+                        new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+                        new Promise((r) => setTimeout(r, 150))
+                    ]);
+                }, i / FPS);
+            }
+
+            const framePath = path.join(framesDir, `frame_${String(i).padStart(5, '0')}.jpg`);
+            await page.screenshot({ path: framePath, type: 'jpeg', quality: 90, optimizeForSpeed: true });
+            const ms = Date.now() - t0;
+
+            if (i === 0 || i % 10 === 0 || i === totalFrames - 1) {
+                const buf = fs.readFileSync(framePath);
+                preview(buf.toString('base64'), i + 1);
+                if (i === 0) firstBuf = buf;
+                else if (i === 10 && firstBuf && buf.equals(firstBuf)) log('⚠️ Frame 11 is IDENTICAL to frame 1 — animation or seek() is not updating the scene.');
+            }
+            if (i < 3 || i % 10 === 0 || i === totalFrames - 1) {
+                log(`🎞️ Frame ${i + 1} / ${totalFrames} (${ms}ms, ${Math.round(fs.statSync(framePath).size / 1024)}KB)`);
+            }
+            if (!hasSeek) await sleep(1000 / FPS);
+        }
+
+        await browser.close().catch(() => {});
+        job.browser = null;
+        alive();
+
+        log("🎬 4/5 Stitching video with FFmpeg...");
+        await runFfmpeg([
+            '-framerate', String(FPS), '-i', `${framesDir}/frame_%05d.jpg`, '-i', audioPath,
+            '-vf', `ass=${assPath}`,
+            '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac', '-shortest', '-movflags', '+faststart', outPath
+        ], job);
+
         log("📦 5/5 Finalizing...");
-        const videoB64 = fs.readFileSync(outPath).toString('base64');
-        send({ type: 'done', video: videoB64 });
-        
-        fs.rmSync(workDir, { recursive: true, force: true });
-        activeJob = null;
-        res.end();
+        send({ type: 'done', video: fs.readFileSync(outPath).toString('base64') });
     } catch (err) {
         console.error(err);
-        log(`❌ Error: ${err.message}`);
-        try { activeJob?.browser?.close(); } catch(e){}
-        try { activeJob?.ffmpeg?.kill(); } catch(e){}
-        activeJob = null;
-        fs.rmSync(workDir, { recursive: true, force: true });
+        if (!job.cancelled) log(`❌ Error: ${err.message}`);
+    } finally {
+        cancelJob(job);
+        try { fs.rmSync(workDir, { recursive: true, force: true }); } catch (e) {}
         res.end();
     }
 });
+
+const shutdown = () => { cancelJob(activeJob); setTimeout(() => process.exit(0), 300); };
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+process.on('uncaughtException', (e) => console.error('uncaught:', e));
+process.on('unhandledRejection', (e) => console.error('unhandled:', e));
 
 app.listen(3000, () => console.log('✅ Server running at http://localhost:3000'));
