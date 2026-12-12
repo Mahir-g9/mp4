@@ -36,6 +36,22 @@ const SPEKO_API_KEY = findSpekoKey();
 let CHROME_PATH = '/data/data/com.termux/files/usr/bin/chromium';
 try { CHROME_PATH = execSync('which chromium || which chromium-browser').toString().trim(); } catch (e) {}
 
+// Chromium starts its GPU/network helper processes by exec'ing the literal path "/proc/self/exe". Under Termux's
+// exec wrapper that path becomes the system linker, so every helper dies with "CANNOT LINK EXECUTABLE /proc/self/exe"
+// (white box + sad face, models not loading). Pointing --browser-subprocess-path at the real binary fixes it.
+function realChromeBinary(p) {
+    try {
+        const real = fs.realpathSync(p);
+        const isElf = (f) => { const fd = fs.openSync(f, 'r'); const b = Buffer.alloc(4); fs.readSync(fd, b, 0, 4, 0); fs.closeSync(fd); return b.toString('latin1') === '\x7fELF'; };
+        if (isElf(real)) return real;
+        const m = fs.readFileSync(real, 'utf8').match(/^\s*exec\s+(?:-a\s+\S+\s+)?(?:"([^"$]+)"|'([^'$]+)'|([^\s"'$]+))/m);
+        const cand = m && (m[1] || m[2] || m[3]);
+        if (cand && path.isAbsolute(cand) && fs.existsSync(cand) && isElf(fs.realpathSync(cand))) return fs.realpathSync(cand);
+        return real; // a launcher script: Chromium helpers will go through it
+    } catch (e) { return p; }
+}
+const CHROME_REAL = realChromeBinary(CHROME_PATH);
+
 // Termux-friendly Chromium flags. --single-process crashes new headless after page load, so it's opt-in: SINGLE=1 node server.js
 const CHROME_ARGS = [
     '--no-sandbox',
@@ -50,6 +66,7 @@ const CHROME_ARGS = [
     '--hide-scrollbars',
     '--mute-audio',
     '--no-first-run',
+    `--browser-subprocess-path=${CHROME_REAL}`,
     '--host-resolver-rules=MAP * ~NOTFOUND' // no internet inside Chromium: fail DNS instantly instead of hanging
 ];
 
@@ -62,11 +79,6 @@ const GL_MODES = [
     { name: 'in-process-gpu', args: ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--in-process-gpu'] }
 ];
 const START_MODE = Math.max(0, Math.min(GL_MODES.length - 1, Number(process.env.GL_MODE) || 0));
-
-// Termux preloads libtermux-exec.so into every process. Chromium re-launches itself for its GPU / network child
-// processes through the Android linker, which can't load that library ("CANNOT LINK EXECUTABLE") so those children
-// die, WebGL context is lost and files fail to load. Starting Chromium without LD_PRELOAD fixes it.
-const chromeEnv = (() => { const e = { ...process.env }; delete e.LD_PRELOAD; return e; })();
 
 const app = express();
 app.use(express.json({ limit: '50mb' }));
@@ -207,6 +219,7 @@ app.post('/api/render', async (req, res) => {
         for (let attempt = 0; attempt < GL_MODES.length && !glOk; attempt++) {
             const mode = GL_MODES[(START_MODE + attempt) % GL_MODES.length];
             log(`📸 3/5 Launching Chromium [${mode.name}] (${totalFrames} frames, ${duration.toFixed(1)}s)...`);
+            if (attempt === 0) log(`🧭 Chromium binary: ${CHROME_REAL}`);
             // Capture Chromium's own stderr so a failed launch shows the real reason
             let chromeErr = '';
             const origWrite = process.stderr.write.bind(process.stderr);
@@ -217,7 +230,6 @@ app.post('/api/render', async (req, res) => {
                     headless: true,
                     dumpio: true,
                     args: [...CHROME_ARGS, ...mode.args],
-                    env: chromeEnv,
                     userDataDir: path.join(workDir, 'profile'),
                     defaultViewport: { width: 1080, height: 1920, deviceScaleFactor: 1 },
                     timeout: 120000,
