@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: mp4-renderer
+    runtime: docker
+    plan: standard
+    healthCheckPath: /healthz
+    envVars:
+      - key: SPEKO_API_KEY
+        sync: false
+      - key: APP_PASSWORD
+        sync: false
