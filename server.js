@@ -36,22 +36,6 @@ const SPEKO_API_KEY = findSpekoKey();
 let CHROME_PATH = '/data/data/com.termux/files/usr/bin/chromium';
 try { CHROME_PATH = execSync('which chromium || which chromium-browser').toString().trim(); } catch (e) {}
 
-// Chromium starts its GPU/network helper processes by exec'ing the literal path "/proc/self/exe". Under Termux's
-// exec wrapper that path becomes the system linker, so every helper dies with "CANNOT LINK EXECUTABLE /proc/self/exe"
-// (white box + sad face, models not loading). Pointing --browser-subprocess-path at the real binary fixes it.
-function realChromeBinary(p) {
-    try {
-        const real = fs.realpathSync(p);
-        const isElf = (f) => { const fd = fs.openSync(f, 'r'); const b = Buffer.alloc(4); fs.readSync(fd, b, 0, 4, 0); fs.closeSync(fd); return b.toString('latin1') === '\x7fELF'; };
-        if (isElf(real)) return real;
-        const m = fs.readFileSync(real, 'utf8').match(/^\s*exec\s+(?:-a\s+\S+\s+)?(?:"([^"$]+)"|'([^'$]+)'|([^\s"'$]+))/m);
-        const cand = m && (m[1] || m[2] || m[3]);
-        if (cand && path.isAbsolute(cand) && fs.existsSync(cand) && isElf(fs.realpathSync(cand))) return fs.realpathSync(cand);
-        return real; // a launcher script: Chromium helpers will go through it
-    } catch (e) { return p; }
-}
-const CHROME_REAL = realChromeBinary(CHROME_PATH);
-
 // Termux-friendly Chromium flags. --single-process crashes new headless after page load, so it's opt-in: SINGLE=1 node server.js
 const CHROME_ARGS = [
     '--no-sandbox',
@@ -66,19 +50,49 @@ const CHROME_ARGS = [
     '--hide-scrollbars',
     '--mute-audio',
     '--no-first-run',
-    `--browser-subprocess-path=${CHROME_REAL}`,
     '--host-resolver-rules=MAP * ~NOTFOUND' // no internet inside Chromium: fail DNS instantly instead of hanging
 ];
 
 // Graphics modes, tried in order until WebGL survives (a crashed GPU process shows as a white box with a sad face).
 // Force one with GL_MODE=0..3, e.g. GL_MODE=1 render-talk
+const SW = ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const GL_MODES = [
-    { name: 'swangle-webgl', args: ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
-    { name: 'software+fallback', args: ['--disable-gpu', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
-    { name: 'swiftshader-gl', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
-    { name: 'in-process-gpu', args: ['--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--in-process-gpu'] }
+    { name: 'swangle-webgl', args: ['--use-gl=angle', '--use-angle=swiftshader-webgl', ...SW], lite: false },
+    { name: 'swangle-webgl+lite', args: ['--use-gl=angle', '--use-angle=swiftshader-webgl', ...SW], lite: true },
+    { name: 'software+lite', args: ['--disable-gpu', ...SW], lite: true },
+    { name: 'swiftshader-gl+lite', args: ['--use-gl=angle', '--use-angle=swiftshader', ...SW], lite: true }
 ];
 const START_MODE = Math.max(0, Math.min(GL_MODES.length - 1, Number(process.env.GL_MODE) || 0));
+
+// Termux preloads libtermux-exec.so into every process. Chromium re-launches itself for its GPU / network child
+// processes through the Android linker, which can't load that library ("CANNOT LINK EXECUTABLE") so those children
+// die, WebGL context is lost and files fail to load. Starting Chromium without LD_PRELOAD fixes it.
+const chromeEnv = (() => { const e = { ...process.env }; delete e.LD_PRELOAD; return e; })();
+
+// Runs in the blank page: which GL is this, and does a trivial draw + readback survive?
+const GL_PROBE = () => {
+    try {
+        const c = document.createElement('canvas'); c.width = c.height = 16;
+        const gl = c.getContext('webgl');
+        if (!gl) return 'no WebGL';
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const who = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).slice(0, 70);
+        gl.clearColor(1, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+        const a = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, a);
+        const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+        const p = gl.createProgram();
+        gl.attachShader(p, sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
+        gl.attachShader(p, sh(gl.FRAGMENT_SHADER, 'precision mediump float;void main(){gl_FragColor=vec4(0.,1.,0.,1.);}'));
+        gl.linkProgram(p); gl.useProgram(p);
+        const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+        const l = gl.getAttribLocation(p, 'a'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        const d = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, d);
+        const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+        return `${who} | clear ${a.join(',')} | draw ${d.join(',')}`;
+    } catch (e) { return 'probe error: ' + e.message; }
+};
 
 const app = express();
 app.use(express.json({ limit: '50mb' }));
@@ -219,7 +233,6 @@ app.post('/api/render', async (req, res) => {
         for (let attempt = 0; attempt < GL_MODES.length && !glOk; attempt++) {
             const mode = GL_MODES[(START_MODE + attempt) % GL_MODES.length];
             log(`📸 3/5 Launching Chromium [${mode.name}] (${totalFrames} frames, ${duration.toFixed(1)}s)...`);
-            if (attempt === 0) log(`🧭 Chromium binary: ${CHROME_REAL}`);
             // Capture Chromium's own stderr so a failed launch shows the real reason
             let chromeErr = '';
             const origWrite = process.stderr.write.bind(process.stderr);
@@ -230,6 +243,7 @@ app.post('/api/render', async (req, res) => {
                     headless: true,
                     dumpio: true,
                     args: [...CHROME_ARGS, ...mode.args],
+                    env: chromeEnv,
                     userDataDir: path.join(workDir, 'profile'),
                     defaultViewport: { width: 1080, height: 1920, deviceScaleFactor: 1 },
                     timeout: 120000,
@@ -285,15 +299,29 @@ app.post('/api/render', async (req, res) => {
             try {
                 const t = Date.now();
                 const r = await Promise.race([
-                    page.evaluate(() => 'page OK'),
+                    page.evaluate(GL_PROBE),
                     sleep(15000).then(() => 'TIMEOUT (Chromium itself is stuck)')
                 ]);
-                log(`🧪 Blank-page test: ${r} (${Date.now() - t}ms)`);
+                log(`🧪 GL probe: ${r} (${Date.now() - t}ms)`);
             } catch (e) { log(`🧪 Blank-page test failed: ${e.message}`); }
 
             // Termux SwiftShader often fails WebGL2 and then loses the whole GL channel. Block it so Three.js falls back
             // to WebGL1 (Three r128-r162). Set WEBGL2=1 to allow it. Also records every context the page asks for.
-            const glPatch = (allow2) => {
+            const glPatch = (allow2, lite) => {
+                if (lite && !window.__liteDone) {
+                    window.__liteDone = true;
+                    let three;
+                    Object.defineProperty(window, 'THREE', { configurable: true, get() { return three; }, set(v) {
+                        three = v;
+                        queueMicrotask(() => { try {
+                            if (!v || !v.MeshLambertMaterial || v.__lite) return;
+                            v.__lite = true;
+                            const DROP = ['roughness', 'metalness', 'roughnessMap', 'metalnessMap', 'envMapIntensity', 'normalMap', 'normalScale', 'aoMap', 'aoMapIntensity', 'clearcoat', 'clearcoatRoughness', 'transmission', 'sheen', 'ior', 'reflectivity', 'bumpMap', 'bumpScale', 'displacementMap', 'displacementScale', 'flatShading'];
+                            class Lite extends v.MeshLambertMaterial { setValues(vals) { if (vals) { vals = { ...vals }; DROP.forEach((k) => delete vals[k]); } super.setValues(vals); } }
+                            v.MeshStandardMaterial = Lite; v.MeshPhysicalMaterial = Lite;
+                        } catch (e) { console.warn('lite materials failed: ' + e.message); } });
+                    } });
+                }
                 window.__gl = [];
                 window.__ctx = [];
                 const orig = HTMLCanvasElement.prototype.getContext;
@@ -304,8 +332,8 @@ app.post('/api/render', async (req, res) => {
                     return ctx;
                 };
             };
-            await page.evaluateOnNewDocument(glPatch, !!process.env.WEBGL2);
-            await page.evaluate(glPatch, !!process.env.WEBGL2);
+            await page.evaluateOnNewDocument(glPatch, !!process.env.WEBGL2, mode.lite);
+            await page.evaluate(glPatch, !!process.env.WEBGL2, mode.lite);
 
             log("🔗 Loading HTML...");
             try {
@@ -328,7 +356,14 @@ app.post('/api/render', async (req, res) => {
 
             const info = await page.evaluate(() => {
                 return { seek: typeof window.seek === 'function', gl: window.__gl || [], canvases: document.querySelectorAll('canvas').length, three: typeof THREE !== 'undefined', gltf: typeof THREE !== 'undefined' && !!THREE.GLTFLoader };
-            });
+            }).catch(() => null);
+            if (!info) {
+                log('💥 Chromium crashed while loading the page.');
+                job.browser = null; await browser.close().catch(() => {});
+                if (attempt === GL_MODES.length - 1) throw new Error('Chromium keeps crashing on this page. See the log lines above.');
+                log('🔁 Trying the next graphics mode...');
+                continue;
+            }
             hasSeek = info.seek;
             log(`🧪 seek: ${info.seek ? '✅' : '❌'} | WebGL asks: ${info.gl.join(', ') || 'none'} | canvas: ${info.canvases} | THREE: ${info.three ? '✅' : '❌'} | GLTFLoader: ${info.gltf ? '✅' : '❌'}`);
             if (!hasSeek) {
