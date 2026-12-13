@@ -37,6 +37,7 @@ let CHROME_PATH = '/data/data/com.termux/files/usr/bin/chromium';
 try { CHROME_PATH = execSync('which chromium || which chromium-browser').toString().trim(); } catch (e) {}
 
 // Termux-friendly Chromium flags. --single-process crashes new headless after page load, so it's opt-in: SINGLE=1 node server.js
+const CHROME_REAL = (() => { try { return fs.realpathSync(CHROME_PATH); } catch (e) { return CHROME_PATH; } })();
 const CHROME_ARGS = [
     '--no-sandbox',
     '--disable-setuid-sandbox',
@@ -50,6 +51,7 @@ const CHROME_ARGS = [
     '--hide-scrollbars',
     '--mute-audio',
     '--no-first-run',
+    `--browser-subprocess-path=${CHROME_REAL}`,
     '--host-resolver-rules=MAP * ~NOTFOUND' // no internet inside Chromium: fail DNS instantly instead of hanging
 ];
 
@@ -63,11 +65,6 @@ const GL_MODES = [
     { name: 'swiftshader-gl+lite', args: ['--use-gl=angle', '--use-angle=swiftshader', ...SW], lite: true }
 ];
 const START_MODE = Math.max(0, Math.min(GL_MODES.length - 1, Number(process.env.GL_MODE) || 0));
-
-// Termux preloads libtermux-exec.so into every process. Chromium re-launches itself for its GPU / network child
-// processes through the Android linker, which can't load that library ("CANNOT LINK EXECUTABLE") so those children
-// die, WebGL context is lost and files fail to load. Starting Chromium without LD_PRELOAD fixes it.
-const chromeEnv = (() => { const e = { ...process.env }; delete e.LD_PRELOAD; return e; })();
 
 // Runs in the blank page: which GL is this, and does a trivial draw + readback survive?
 const GL_PROBE = () => {
@@ -232,6 +229,7 @@ app.post('/api/render', async (req, res) => {
         const reqCache = new Map();
         for (let attempt = 0; attempt < GL_MODES.length && !glOk; attempt++) {
             const mode = GL_MODES[(START_MODE + attempt) % GL_MODES.length];
+            if (attempt === 0) log(`🧭 Chromium binary: ${CHROME_REAL}`);
             log(`📸 3/5 Launching Chromium [${mode.name}] (${totalFrames} frames, ${duration.toFixed(1)}s)...`);
             // Capture Chromium's own stderr so a failed launch shows the real reason
             let chromeErr = '';
@@ -243,7 +241,6 @@ app.post('/api/render', async (req, res) => {
                     headless: true,
                     dumpio: true,
                     args: [...CHROME_ARGS, ...mode.args],
-                    env: chromeEnv,
                     userDataDir: path.join(workDir, 'profile'),
                     defaultViewport: { width: 1080, height: 1920, deviceScaleFactor: 1 },
                     timeout: 120000,
