@@ -51,7 +51,7 @@ const CHROME_ARGS = [
     '--hide-scrollbars',
     '--mute-audio',
     '--no-first-run',
-    `--browser-subprocess-path=${CHROME_REAL}`,
+    ...(process.env.TERMUX_VERSION ? [`--browser-subprocess-path=${CHROME_REAL}`] : []),
     '--host-resolver-rules=MAP * ~NOTFOUND' // no internet inside Chromium: fail DNS instantly instead of hanging
 ];
 
@@ -92,6 +92,12 @@ const GL_PROBE = () => {
 };
 
 const app = express();
+app.get('/healthz', (req, res) => res.send('ok'));
+if (process.env.APP_PASSWORD) app.use((req, res, next) => {
+    const pass = Buffer.from((req.headers.authorization || '').split(' ')[1] || '', 'base64').toString().split(':').slice(1).join(':');
+    if (pass === process.env.APP_PASSWORD) return next();
+    res.set('WWW-Authenticate', 'Basic realm="MP4 Renderer"').status(401).send('Password required');
+});
 app.use(express.json({ limit: '50mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -456,4 +462,4 @@ process.on('SIGINT', shutdown);
 process.on('uncaughtException', (e) => console.error('uncaught:', e));
 process.on('unhandledRejection', (e) => console.error('unhandled:', e));
 
-app.listen(3000, () => console.log('✅ Server running at http://localhost:3000'));
+app.listen(process.env.PORT || 3000, '0.0.0.0', () => console.log('✅ Server running on port ' + (process.env.PORT || 3000)));
