@@ -10,73 +10,192 @@
         textarea { background-color: #1e293b; color: #e2e8f0; font-family: monospace; resize: vertical; }
         .btn { transition: all 0.2s; }
         .btn:active { transform: scale(0.95); }
-        .spinner { border: 4px solid rgba(255,255,255,0.1); border-left-color: #3b82f6; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
+        .spinner { border: 4px solid rgba(255,255,255,0.1); border-left-color: #3b82f6; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
         @keyframes spin { to { transform: rotate(360deg); } }
+        .terminal { background: #000; color: #0f0; font-family: monospace; font-size: 12px; height: 180px; overflow-y: auto; padding: 10px; border-radius: 8px; border: 1px solid #334155; }
+        .terminal div { white-space: pre-wrap; word-break: break-word; }
     </style>
 </head>
 <body class="min-h-screen p-4 md:p-8 flex flex-col items-center">
     <div class="w-full max-w-4xl space-y-6">
         <h1 class="text-3xl font-bold text-center mb-8">🎬 MP4 Renderer</h1>
+
         <div id="input-section" class="space-y-6">
             <div>
                 <div class="flex justify-between items-end mb-2">
                     <label class="font-semibold text-slate-300">1. HTML / CSS / JS Code</label>
                     <button onclick="pasteHTML()" class="btn bg-slate-700 hover:bg-slate-600 px-3 py-1 rounded text-sm text-white">📋 Paste HTML</button>
                 </div>
-                <textarea id="html-code" rows="8" class="w-full p-4 rounded-lg border border-slate-700 focus:outline-none focus:border-blue-500" placeholder="Paste your 3D box code here..."></textarea>
+                <textarea id="html-code" rows="6" class="w-full p-4 rounded-lg border border-slate-700 focus:outline-none focus:border-blue-500" placeholder="Paste your 3D box code here..."></textarea>
             </div>
             <div>
                 <div class="flex justify-between items-end mb-2">
-                    <label class="font-semibold text-slate-300">2. Caption Text (Voiceover)</label>
+                    <label class="font-semibold text-slate-300">2. Caption Text</label>
                     <button onclick="pasteText()" class="btn bg-slate-700 hover:bg-slate-600 px-3 py-1 rounded text-sm text-white">📋 Paste Text</button>
                 </div>
-                <textarea id="caption-text" rows="4" class="w-full p-4 rounded-lg border border-slate-700 focus:outline-none focus:border-blue-500" placeholder="Paste the transcript here..."></textarea>
+                <textarea id="caption-text" rows="3" class="w-full p-4 rounded-lg border border-slate-700 focus:outline-none focus:border-blue-500" placeholder="Paste the transcript here..."></textarea>
             </div>
             <button onclick="generateVideo()" id="gen-btn" class="btn w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-lg text-lg shadow-lg">Generate MP4</button>
         </div>
-        <div id="loading-section" class="hidden flex flex-col items-center justify-center py-12 space-y-4 bg-slate-800 rounded-lg border border-slate-700">
-            <div class="spinner"></div>
-            <p class="text-lg text-slate-300 font-medium" id="loading-text">Generating voiceover & capturing frames...</p>
-            <p class="text-sm text-slate-500">This takes about 10-30 seconds.</p>
+
+        <div id="progress-section" class="hidden bg-slate-800 p-6 rounded-lg border border-slate-700">
+            <div class="flex justify-between items-center mb-4">
+                <div class="flex items-center gap-3">
+                    <div class="spinner" id="loader"></div>
+                    <h2 class="text-xl font-bold text-blue-400" id="progress-title">Rendering...</h2>
+                </div>
+                <button onclick="cancelRender()" id="cancel-btn" class="btn bg-red-600 hover:bg-red-500 px-4 py-2 rounded font-bold text-white text-sm">🛑 Stop</button>
+            </div>
+
+            <div class="flex flex-col items-center mb-4">
+                <img id="live-preview" class="h-64 rounded-lg border border-slate-600 shadow-lg hidden bg-black" src="" alt="Live Preview">
+                <div id="preview-label" class="text-xs text-slate-400 mt-2 hidden"></div>
+            </div>
+
+            <div class="terminal" id="log-terminal"></div>
         </div>
-        <div id="result-section" class="hidden space-y-4 bg-slate-800 p-6 rounded-lg border border-slate-700">
+
+        <div id="result-section" class="hidden space-y-4 bg-slate-800 p-6 rounded-lg border border-green-700 border-2">
             <h2 class="text-xl font-bold text-green-400 mb-4">✅ Video Ready!</h2>
             <video id="video-preview" controls class="w-full max-w-sm mx-auto rounded-lg shadow-lg border border-slate-600"></video>
             <div class="flex gap-4 justify-center mt-6">
-                <button onclick="downloadVideo()" class="btn bg-green-600 hover:bg-green-500 px-6 py-3 rounded-lg font-bold text-white flex items-center gap-2">⬇️ Download MP4</button>
-                <button onclick="shareVideo()" id="share-btn" class="btn bg-indigo-600 hover:bg-indigo-500 px-6 py-3 rounded-lg font-bold text-white flex items-center gap-2">📤 Share</button>
+                <button onclick="downloadVideo()" class="btn bg-green-600 hover:bg-green-500 px-6 py-3 rounded-lg font-bold text-white">⬇️ Download</button>
+                <button onclick="shareVideo()" id="share-btn" class="btn bg-indigo-600 hover:bg-indigo-500 px-6 py-3 rounded-lg font-bold text-white">📤 Share</button>
+                <button onclick="resetUI()" class="btn bg-slate-600 hover:bg-slate-500 px-6 py-3 rounded-lg font-bold text-white">↩️ New</button>
             </div>
         </div>
     </div>
+
     <script>
         let videoBlob = null;
+        let abortController = null;
+        const MAX_LOG_LINES = 400;
+
         async function pasteHTML() { try { document.getElementById('html-code').value = await navigator.clipboard.readText(); } catch (e) { alert("Clipboard blocked."); } }
         async function pasteText() { try { document.getElementById('caption-text').value = await navigator.clipboard.readText(); } catch (e) { alert("Clipboard blocked."); } }
+
+        function addLog(message) {
+            const term = document.getElementById('log-terminal');
+            const div = document.createElement('div');
+            div.textContent = '> ' + message;
+            term.appendChild(div);
+            while (term.childElementCount > MAX_LOG_LINES) term.removeChild(term.firstChild);
+            term.scrollTop = term.scrollHeight;
+        }
+
+        async function cancelRender() {
+            if (abortController) abortController.abort();
+            try { await fetch('/api/cancel', { method: 'POST' }); } catch (e) {}
+            resetUI();
+        }
+
+        function resetUI() {
+            document.getElementById('progress-section').classList.add('hidden');
+            document.getElementById('result-section').classList.add('hidden');
+            document.getElementById('input-section').classList.remove('hidden');
+            document.getElementById('gen-btn').disabled = false;
+            document.getElementById('gen-btn').innerText = "Generate MP4";
+        }
+
         async function generateVideo() {
             const html = document.getElementById('html-code').value;
             const captions = document.getElementById('caption-text').value;
-            if (!html || !captions) return alert("Please fill in both HTML and Captions.");
+            if (!html || !captions) return alert("Please fill in both boxes.");
+
             document.getElementById('input-section').classList.add('hidden');
             document.getElementById('result-section').classList.add('hidden');
-            document.getElementById('loading-section').classList.remove('hidden');
+            document.getElementById('progress-section').classList.remove('hidden');
+            document.getElementById('log-terminal').innerHTML = '';
+            document.getElementById('live-preview').classList.add('hidden');
+            document.getElementById('preview-label').classList.add('hidden');
+            document.getElementById('loader').classList.remove('hidden');
+            document.getElementById('progress-title').innerText = 'Rendering...';
+            document.getElementById('cancel-btn').innerText = '🛑 Stop';
+
+            abortController = new AbortController();
+            let gotDone = false;
+
+            const handleLine = (line) => {
+                if (!line.trim()) return;
+                let msg;
+                try { msg = JSON.parse(line); } catch (e) { return addLog('(bad line from server)'); }
+
+                if (msg.type === 'log') {
+                    addLog(msg.message);
+                } else if (msg.type === 'preview') {
+                    const img = document.getElementById('live-preview');
+                    img.src = `data:image/jpeg;base64,${msg.image}`;
+                    img.classList.remove('hidden');
+                    const label = document.getElementById('preview-label');
+                    label.innerText = `Live preview — frame ${msg.frame}`;
+                    label.classList.remove('hidden');
+                } else if (msg.type === 'done') {
+                    gotDone = true;
+                    videoBlob = b64toBlob(msg.video, 'video/mp4');
+                    document.getElementById('video-preview').src = URL.createObjectURL(videoBlob);
+                    document.getElementById('progress-section').classList.add('hidden');
+                    document.getElementById('result-section').classList.remove('hidden');
+                }
+            };
+
             try {
-                const response = await fetch('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ html, captions }) });
-                if (!response.ok) throw new Error((await response.json()).error || 'Server error');
-                videoBlob = await response.blob();
-                document.getElementById('video-preview').src = URL.createObjectURL(videoBlob);
-                document.getElementById('loading-section').classList.add('hidden');
-                document.getElementById('result-section').classList.remove('hidden');
-                if (!navigator.canShare) document.getElementById('share-btn').style.display = 'none';
+                const response = await fetch('/api/render', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ html, captions }),
+                    signal: abortController.signal
+                });
+                if (!response.ok) throw new Error(`Server returned ${response.status}`);
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop();
+                    lines.forEach(handleLine);
+                }
+                handleLine(buffer);
+
+                if (!gotDone) {
+                    // Render failed or stopped: keep the logs visible so the error can be read
+                    document.getElementById('loader').classList.add('hidden');
+                    document.getElementById('progress-title').innerText = 'Stopped (no video)';
+                    document.getElementById('cancel-btn').innerText = '← Back';
+                }
             } catch (e) {
-                alert("Error: " + e.message);
-                document.getElementById('loading-section').classList.add('hidden');
-                document.getElementById('input-section').classList.remove('hidden');
+                if (e.name === 'AbortError') {
+                    console.log("Render cancelled by user.");
+                } else {
+                    addLog('❌ ' + e.message);
+                    document.getElementById('loader').classList.add('hidden');
+                    document.getElementById('progress-title').innerText = 'Connection error';
+                    document.getElementById('cancel-btn').innerText = '← Back';
+                }
             }
         }
+
+        function b64toBlob(b64Data, contentType) {
+            const byteCharacters = atob(b64Data);
+            const byteArrays = [];
+            for (let offset = 0; offset < byteCharacters.length; offset += 512) {
+                const slice = byteCharacters.slice(offset, offset + 512);
+                const byteNumbers = new Array(slice.length);
+                for (let i = 0; i < slice.length; i++) byteNumbers[i] = slice.charCodeAt(i);
+                byteArrays.push(new Uint8Array(byteNumbers));
+            }
+            return new Blob(byteArrays, {type: contentType});
+        }
+
         function downloadVideo() {
             if (!videoBlob) return;
             const a = document.createElement('a'); a.href = URL.createObjectURL(videoBlob); a.download = `render_${Date.now()}.mp4`; a.click();
         }
+
         async function shareVideo() {
             if (!videoBlob) return;
             const file = new File([videoBlob], 'video.mp4', { type: 'video/mp4' });

@@ -1,0 +1,188 @@
+✅ Server running at http://localhost:3000
+[19718:19718:1213/150219.669099:ERROR:file_path_watcher_inotify.cc(919)] Failed to read /proc/sys/fs/inotify/max_user_watches
+[19719:19719:1213/150219.669106:ERROR:file_path_watcher_inotify.cc(919)] Failed to read /proc/sys/fs/inotify/max_user_watches
+[19706:19726:1213/150219.743417:ERROR:file_path_watcher_inotify.cc(919)] Failed to read /proc/sys/fs/inotify/max_user_watches
+[19706:19729:1213/150219.747392:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19706:19732:1213/150219.760924:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19706:19732:1213/150219.761106:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19706:19729:1213/150219.776529:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19706:19726:1213/150219.777479:ERROR:address_tracker_linux.cc(231)] Could not bind NETLINK socket: Permission denied (13)
+[19706:19729:1213/150219.777826:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19706:19729:1213/150219.777896:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19706:19729:1213/150219.777925:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19706:19729:1213/150219.777949:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19706:19729:1213/150219.827417:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19706:19729:1213/150219.870394:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19706:19729:1213/150219.870484:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+
+DevTools listening on ws://127.0.0.1:45567/devtools/browser/84a14d0f-8aa7-48c3-8f72-8832ec335df7
+[19706:19726:1213/150220.027147:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19706:19706:1213/150220.078867:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19706:19729:1213/150220.079017:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19706:19706:1213/150220.093002:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19706:19726:1213/150220.093567:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19706:19804:1213/150220.099700:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19706:19804:1213/150220.099781:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19706:19804:1213/150220.099896:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19706:19804:1213/150220.099956:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19706:19804:1213/150220.100006:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19706:19706:1213/150220.105327:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19706:19706:1213/150220.114586:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19706:19725:1213/150220.114936:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19706:19706:1213/150220.133274:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19706:19726:1213/150220.133533:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19706:19706:1213/150220.143296:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19706:19726:1213/150220.147361:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19706:19706:1213/150220.199461:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19743:19743:1213/150220.480504:ERROR:gl_utils.cc(431)] [.WebGL-0xb4000077bc703450]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[19743:19743:1213/150220.497273:ERROR:gl_utils.cc(431)] [.WebGL-0xb4000077bc703450]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1213/150220.534498:ERROR:elf_dynamic_array_reader.h(64)] tag not found
+[19706:19706:1213/150220.556539:ERROR:gpu_process_host.cc(953)] GPU process exited unexpectedly: exit_code=11
+[19782:19782:1213/150220.557277:ERROR:command_buffer_proxy_impl.cc(325)] GPU state invalid after WaitForGetOffsetInRange.
+[19822:19822:1213/150220.824163:ERROR:gl_utils.cc(431)] [.WebGL-0xb4000077bc7000d0]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1213/150220.965397:ERROR:elf_dynamic_array_reader.h(64)] tag not found
+[19782:19782:1213/150220.991090:ERROR:command_buffer_proxy_impl.cc(325)] GPU state invalid after WaitForGetOffsetInRange.
+[19706:19706:1213/150220.992261:ERROR:gpu_process_host.cc(953)] GPU process exited unexpectedly: exit_code=11
+[19706:19730:1213/150223.178087:ERROR:checkin_request.cc(242)] Check-in request got net error: -105
+[19924:19924:1213/150224.573470:ERROR:file_path_watcher_inotify.cc(919)] Failed to read /proc/sys/fs/inotify/max_user_watches
+[19926:19926:1213/150224.577059:ERROR:file_path_watcher_inotify.cc(919)] Failed to read /proc/sys/fs/inotify/max_user_watches
+[19916:19932:1213/150224.590198:ERROR:file_path_watcher_inotify.cc(919)] Failed to read /proc/sys/fs/inotify/max_user_watches
+[19916:19935:1213/150224.590482:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19916:19938:1213/150224.592624:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19916:19938:1213/150224.592742:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19916:19935:1213/150224.597757:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19916:19935:1213/150224.597834:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19916:19935:1213/150224.597860:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19916:19935:1213/150224.597880:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19916:19935:1213/150224.597914:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19916:19932:1213/150224.598056:ERROR:address_tracker_linux.cc(231)] Could not bind NETLINK socket: Permission denied (13)
+[19916:19935:1213/150224.617779:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19916:19935:1213/150224.643740:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19916:19935:1213/150224.643813:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+
+DevTools listening on ws://127.0.0.1:32963/devtools/browser/b166a3ee-65a6-44da-974c-8bb19323799f
+[19916:19931:1213/150224.741853:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19916:19916:1213/150224.786970:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19916:19935:1213/150224.787155:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19916:19916:1213/150224.802658:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19916:19932:1213/150224.802865:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19916:19998:1213/150224.809845:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19916:19998:1213/150224.809971:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19916:19998:1213/150224.810071:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19916:19998:1213/150224.810146:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19916:19998:1213/150224.810207:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[19916:19916:1213/150224.815564:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19916:19916:1213/150224.822013:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19916:19931:1213/150224.826021:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19916:19916:1213/150224.838045:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19916:19931:1213/150224.838441:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19916:19916:1213/150224.872219:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19916:19931:1213/150224.872390:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[19916:19916:1213/150224.886446:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[19948:19948:1213/150225.007655:ERROR:gl_utils.cc(431)] [.WebGL-0xb400006f6c227a60]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[19948:19948:1213/150225.017200:ERROR:gl_utils.cc(431)] [.WebGL-0xb400006f6c227a60]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1213/150225.048357:ERROR:elf_dynamic_array_reader.h(64)] tag not found
+[19983:19983:1213/150225.068285:ERROR:command_buffer_proxy_impl.cc(325)] GPU state invalid after WaitForGetOffsetInRange.
+[19916:19916:1213/150225.069532:ERROR:gpu_process_host.cc(953)] GPU process exited unexpectedly: exit_code=11
+[20021:20021:1213/150225.316729:ERROR:gl_utils.cc(431)] [.WebGL-0xb400006f6c2273f0]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1213/150225.582285:ERROR:elf_dynamic_array_reader.h(64)] tag not found
+[19983:19983:1213/150225.602942:ERROR:command_buffer_proxy_impl.cc(325)] GPU state invalid after WaitForGetOffsetInRange.
+[19916:19916:1213/150225.603959:ERROR:gpu_process_host.cc(953)] GPU process exited unexpectedly: exit_code=11
+[19916:19936:1213/150227.824951:ERROR:checkin_request.cc(242)] Check-in request got net error: -105
+[20126:20126:1213/150229.129177:ERROR:file_path_watcher_inotify.cc(919)] Failed to read /proc/sys/fs/inotify/max_user_watches
+[20129:20129:1213/150229.137479:ERROR:file_path_watcher_inotify.cc(919)] Failed to read /proc/sys/fs/inotify/max_user_watches
+[20118:20139:1213/150229.150986:ERROR:file_path_watcher_inotify.cc(919)] Failed to read /proc/sys/fs/inotify/max_user_watches
+[20118:20142:1213/150229.151370:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20118:20145:1213/150229.153670:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20118:20145:1213/150229.153873:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20118:20142:1213/150229.159367:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20118:20142:1213/150229.159443:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20118:20142:1213/150229.159468:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20118:20142:1213/150229.159488:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20118:20142:1213/150229.159525:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20118:20139:1213/150229.159811:ERROR:address_tracker_linux.cc(231)] Could not bind NETLINK socket: Permission denied (13)
+[20118:20142:1213/150229.181852:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20118:20142:1213/150229.211472:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20118:20142:1213/150229.211544:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+
+DevTools listening on ws://127.0.0.1:45301/devtools/browser/0c15223d-9af5-4374-ab8b-5ca51149fdb4
+[20118:20138:1213/150229.336155:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20118:20118:1213/150229.385452:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20118:20142:1213/150229.386233:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20118:20118:1213/150229.399765:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20118:20138:1213/150229.400109:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20118:20212:1213/150229.414220:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20118:20212:1213/150229.414320:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20118:20212:1213/150229.414434:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20118:20212:1213/150229.414516:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20118:20212:1213/150229.414579:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20118:20118:1213/150229.418791:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20118:20118:1213/150229.423145:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20118:20172:1213/150229.423327:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20118:20118:1213/150229.439739:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20118:20140:1213/150229.439934:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20118:20118:1213/150229.451453:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20118:20138:1213/150229.451611:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20118:20118:1213/150229.463604:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20154:20154:1213/150229.656790:ERROR:gl_utils.cc(431)] [.WebGL-0xb400007197c1fac0]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[20154:20154:1213/150229.667143:ERROR:gl_utils.cc(431)] [.WebGL-0xb400007197c1fac0]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1213/150229.699024:ERROR:elf_dynamic_array_reader.h(64)] tag not found
+[20195:20195:1213/150229.719517:ERROR:command_buffer_proxy_impl.cc(325)] GPU state invalid after WaitForGetOffsetInRange.
+[20118:20118:1213/150229.723527:ERROR:gpu_process_host.cc(953)] GPU process exited unexpectedly: exit_code=11
+[20234:20234:1213/150230.040637:ERROR:gl_utils.cc(431)] [.WebGL-0xb400007197c1ad80]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1213/150230.319468:ERROR:elf_dynamic_array_reader.h(64)] tag not found
+[20195:20195:1213/150230.336017:ERROR:command_buffer_proxy_impl.cc(325)] GPU state invalid after WaitForGetOffsetInRange.
+[20118:20118:1213/150230.337048:ERROR:gpu_process_host.cc(953)] GPU process exited unexpectedly: exit_code=11
+[20118:20143:1213/150232.462873:ERROR:checkin_request.cc(242)] Check-in request got net error: -105
+[20330:20330:1213/150233.837321:ERROR:file_path_watcher_inotify.cc(919)] Failed to read /proc/sys/fs/inotify/max_user_watches
+[20332:20332:1213/150233.840487:ERROR:file_path_watcher_inotify.cc(919)] Failed to read /proc/sys/fs/inotify/max_user_watches
+[20324:20339:1213/150233.853657:ERROR:file_path_watcher_inotify.cc(919)] Failed to read /proc/sys/fs/inotify/max_user_watches
+[20324:20342:1213/150233.854028:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20324:20346:1213/150233.855963:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20324:20346:1213/150233.856091:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20324:20342:1213/150233.861385:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20324:20340:1213/150233.861676:ERROR:address_tracker_linux.cc(231)] Could not bind NETLINK socket: Permission denied (13)
+[20324:20342:1213/150233.861457:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20324:20342:1213/150233.862122:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20324:20342:1213/150233.862151:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20324:20342:1213/150233.862188:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20324:20342:1213/150233.880530:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20324:20342:1213/150233.906653:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20324:20342:1213/150233.906730:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+
+DevTools listening on ws://127.0.0.1:35415/devtools/browser/b4d2f1a0-8909-467f-853e-878821689f86
+[20324:20339:1213/150234.002970:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20324:20324:1213/150234.046994:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20324:20342:1213/150234.047267:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20324:20324:1213/150234.065952:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20324:20339:1213/150234.066085:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20324:20411:1213/150234.078083:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20324:20411:1213/150234.078174:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20324:20411:1213/150234.078252:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20324:20411:1213/150234.078303:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20324:20411:1213/150234.078351:ERROR:bus.cc(408)] Failed to connect to the bus: Failed to connect to socket /data/data/com.termux/files/usr/var/run/dbus/system_bus_socket: No such file or directory
+[20324:20324:1213/150234.078909:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20324:20324:1213/150234.084046:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20324:20339:1213/150234.084577:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20324:20324:1213/150234.100137:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20324:20341:1213/150234.100341:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20324:20324:1213/150234.117387:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[20324:20339:1213/150234.117583:ERROR:bus.cc(408)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[20324:20324:1213/150234.145046:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[1213/150234.282617:ERROR:elf_dynamic_array_reader.h(64)] tag not found
+[20392:20392:1213/150234.303174:ERROR:command_buffer_proxy_impl.cc(125)] ContextResult::kTransientFailure: Failed to send GpuControl.CreateCommandBuffer.
+[20324:20324:1213/150234.305113:ERROR:gpu_process_host.cc(953)] GPU process exited unexpectedly: exit_code=11
+[1213/150234.455079:ERROR:elf_dynamic_array_reader.h(64)] tag not found
+[20392:20392:1213/150234.474514:ERROR:command_buffer_proxy_impl.cc(125)] ContextResult::kTransientFailure: Failed to send GpuControl.CreateCommandBuffer.
+[20324:20324:1213/150234.475408:ERROR:gpu_process_host.cc(953)] GPU process exited unexpectedly: exit_code=11
+[20392:20392:1213/150234.475490:ERROR:command_buffer_proxy_impl.cc(125)] ContextResult::kTransientFailure: Failed to send GpuControl.CreateCommandBuffer.
+[1213/150234.610042:ERROR:elf_dynamic_array_reader.h(64)] tag not found
+[20392:20392:1213/150234.627909:ERROR:command_buffer_proxy_impl.cc(325)] GPU state invalid after WaitForGetOffsetInRange.
+[20324:20324:1213/150234.628457:ERROR:gpu_process_host.cc(953)] GPU process exited unexpectedly: exit_code=11
+[20324:20344:1213/150237.060648:ERROR:checkin_request.cc(242)] Check-in request got net error: -105
+Error: window.seek(t) is not defined, so the video would only show the background. Page errors: none. Chromium: [20392:20392:1213/150234.475490:ERROR:command_buffer_proxy_impl.cc(125)] ContextResult::kTransientFailure: Failed to send GpuControl.CreateCommandBuffer.
+[1213/150234.610042:ERROR:elf_dynamic_array_reader.h(64)] tag not found
+[20392:20392:1213/150234.627909:ERROR:command_buffer_proxy_impl.cc(325)] GPU state invalid after WaitForGetOffsetInRange.
+[20324:20324:1213/150234.628457:ERROR:gpu_process_host.cc(953)] GPU process exited unexpectedly: exit_code=11
+[20324:20344:1213/150237.060648:ERROR:checkin_request.cc(242)] Check-in request got net error: -105. WebGL asks: webgl FAILED, experimental-webgl FAILED
+    at /data/data/com.termux/files/home/renderer/server.js:372:29
