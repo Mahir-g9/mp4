@@ -6,8 +6,6 @@ const { spawn, execSync } = require('child_process');
 const puppeteer = require('puppeteer-core');
 
 const FPS = 30;
-<<<<<<< HEAD
-=======
 
 // Phone files for the page: http://assets.local/<path inside this folder>
 const ASSETS_DIR = path.resolve(process.env.ASSETS_DIR || path.join(os.homedir(), 'storage', 'shared', 'Yt videos assets'));
@@ -18,7 +16,6 @@ let stderrTail = '';
 const _origStderrWrite = process.stderr.write.bind(process.stderr);
 process.stderr.write = (c, ...a) => { stderrTail = (stderrTail + c).slice(-4000); return _origStderrWrite(c, ...a); };
 const recentChrome = (n = 8) => stderrTail.split('\n').filter((l) => l.trim() && !/inotify|bus\.cc|dbus/.test(l)).slice(-n).join('\n');
->>>>>>> 9bf53f94d74b41cb9d619fe9cbb63abf8c77cb05
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function findSpekoKey() {
@@ -39,27 +36,13 @@ const SPEKO_API_KEY = findSpekoKey();
 let CHROME_PATH = '/data/data/com.termux/files/usr/bin/chromium';
 try { CHROME_PATH = execSync('which chromium || which chromium-browser').toString().trim(); } catch (e) {}
 
-<<<<<<< HEAD
-// Termux-friendly Chromium flags. Set NO_SINGLE=1 if Chromium crashes at launch.
-=======
 // Termux-friendly Chromium flags. --single-process crashes new headless after page load, so it's opt-in: SINGLE=1 node server.js
 const CHROME_REAL = (() => { try { return fs.realpathSync(CHROME_PATH); } catch (e) { return CHROME_PATH; } })();
->>>>>>> 9bf53f94d74b41cb9d619fe9cbb63abf8c77cb05
 const CHROME_ARGS = [
     '--no-sandbox',
     '--disable-setuid-sandbox',
     '--disable-dev-shm-usage',
-<<<<<<< HEAD
-    ...(process.env.NO_SINGLE ? [] : ['--single-process', '--no-zygote']),
-    '--in-process-gpu',
-    // Software WebGL (SwiftShader) so Three.js actually draws instead of a blank frame
-    '--use-gl=angle',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
-    '--ignore-gpu-blocklist',
-=======
     ...(process.env.SINGLE ? ['--single-process', '--no-zygote'] : []),
->>>>>>> 9bf53f94d74b41cb9d619fe9cbb63abf8c77cb05
     '--allow-file-access-from-files',
     '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding',
@@ -67,10 +50,6 @@ const CHROME_ARGS = [
     '--disable-extensions',
     '--hide-scrollbars',
     '--mute-audio',
-<<<<<<< HEAD
-    '--no-first-run'
-];
-=======
     '--no-first-run',
     ...(process.env.TERMUX_VERSION ? [`--browser-subprocess-path=${CHROME_REAL}`] : []),
     '--host-resolver-rules=MAP * ~NOTFOUND' // no internet inside Chromium: fail DNS instantly instead of hanging
@@ -111,7 +90,6 @@ const GL_PROBE = () => {
         return `${who} | clear ${a.join(',')} | draw ${d.join(',')}`;
     } catch (e) { return 'probe error: ' + e.message; }
 };
->>>>>>> 9bf53f94d74b41cb9d619fe9cbb63abf8c77cb05
 
 const app = express();
 app.get('/healthz', (req, res) => res.send('ok'));
@@ -146,8 +124,6 @@ function runFfmpeg(args, job) {
     });
 }
 
-<<<<<<< HEAD
-=======
 // Chromium on Termux can't reach the internet, so Node downloads CDN scripts and inlines them
 const scriptCache = new Map();
 async function fetchText(url) {
@@ -185,7 +161,6 @@ async function inlineRemoteScripts(html, log) {
     return html;
 }
 
->>>>>>> 9bf53f94d74b41cb9d619fe9cbb63abf8c77cb05
 app.post('/api/cancel', (req, res) => {
     if (activeJob) { cancelJob(activeJob); return res.json({ success: true }); }
     res.json({ success: false });
@@ -235,13 +210,10 @@ app.post('/api/render', async (req, res) => {
     try {
         if (!SPEKO_API_KEY) throw new Error('No Speko API key found (set SPEKO_API_KEY or ~/.speko_key)');
 
-<<<<<<< HEAD
-=======
         if (!fs.existsSync(ASSETS_DIR)) log(`⚠️ Assets folder not found: ${ASSETS_DIR} (run termux-setup-storage once)`);
         log("📦 Inlining CDN scripts...");
         const finalHtml = await inlineRemoteScripts(html, log);
 
->>>>>>> 9bf53f94d74b41cb9d619fe9cbb63abf8c77cb05
         log("🎤 1/5 Generating voiceover via Speko...");
         const ttsRes = await fetch('https://api.speko.dev/v1/synthesize', {
             method: 'POST', headers: { 'Authorization': `Bearer ${SPEKO_API_KEY}`, 'Content-Type': 'application/json' },
@@ -258,55 +230,6 @@ app.post('/api/render', async (req, res) => {
         const totalFrames = Math.ceil(duration * FPS);
         fs.writeFileSync(assPath, generateASS(captions, duration));
         alive();
-<<<<<<< HEAD
-
-        log(`📸 3/5 Launching Chromium (${totalFrames} frames, ${duration.toFixed(1)}s)...`);
-        const browser = await puppeteer.launch({
-    executablePath: CHROME_PATH,
-    headless: 'new',
-    args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage', // Prevents shared memory crashes
-        '--single-process',        // Crucial for Android memory limits
-        '--no-zygote',             // Stops Android from killing the zygote process
-        '--disable-gpu',
-        '--disable-accelerated-2d-canvas',
-        '--no-first-run'
-    ]
-});
-        job.browser = browser;
-        browser.on('disconnected', () => { if (!job.cancelled) log('💥 Chromium disconnected (crashed?). Try NO_SINGLE=1 node server.js'); });
-        alive();
-
-        const page = await browser.newPage();
-        page.on('console', (m) => log(`🖥️ ${m.type()}: ${m.text().slice(0, 200)}`));
-        page.on('pageerror', (e) => log(`💥 Page error: ${String(e.message).slice(0, 200)}`));
-        page.on('requestfailed', (r) => log(`🚫 Request failed: ${r.url().slice(0, 100)}`));
-
-        log("🔗 Loading HTML (CDN scripts may take a while)...");
-        try {
-            await page.goto(`file://${htmlPath}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-        } catch (e) {
-            log("⚠️ Page load timed out (CDN slow?). Continuing anyway...");
-        }
-        alive();
-
-        try {
-            await page.waitForFunction('typeof window.seek === "function"', { timeout: 20000 });
-        } catch (e) {
-            log("⚠️ window.seek not found after 20s.");
-        }
-
-        const info = await page.evaluate(() => {
-            const c = document.createElement('canvas');
-            const gl = c.getContext('webgl2') || c.getContext('webgl');
-            return { seek: typeof window.seek === 'function', webgl: !!gl, canvases: document.querySelectorAll('canvas').length, three: typeof THREE !== 'undefined' };
-        });
-        const hasSeek = info.seek;
-        log(`🧪 seek: ${info.seek ? '✅' : '❌'} | WebGL: ${info.webgl ? '✅' : '❌ (frames will be blank)'} | canvas: ${info.canvases} | THREE: ${info.three ? '✅' : '❌'}`);
-        if (!hasSeek) log("⚠️ No window.seek(t). Rendering in real time (animation timing won't match).");
-=======
 
         let browser, page, hasSeek = false, glOk = false;
         const reqCache = new Map();
@@ -622,7 +545,6 @@ app.post('/api/render', async (req, res) => {
             }
             glOk = true;
         }
->>>>>>> 9bf53f94d74b41cb9d619fe9cbb63abf8c77cb05
         await sleep(500);
 
         let firstBuf = null;
@@ -642,13 +564,10 @@ app.post('/api/render', async (req, res) => {
 
             const framePath = path.join(framesDir, `frame_${String(i).padStart(5, '0')}.jpg`);
             await page.screenshot({ path: framePath, type: 'jpeg', quality: 90, optimizeForSpeed: true });
-<<<<<<< HEAD
-=======
             if (i % 10 === 0) {
                 const lost = await page.evaluate(() => (window.__ctx || []).filter((c) => c.isContextLost()).length).catch(() => -1);
                 if (lost !== 0) throw new Error(`WebGL context lost at frame ${i + 1} (GPU process crashed). Chromium: ${recentChrome(5) || 'nothing'}`);
             }
->>>>>>> 9bf53f94d74b41cb9d619fe9cbb63abf8c77cb05
             const ms = Date.now() - t0;
 
             if (i === 0 || i % 10 === 0 || i === totalFrames - 1) {
@@ -663,13 +582,8 @@ app.post('/api/render', async (req, res) => {
             if (!hasSeek) await sleep(1000 / FPS);
         }
 
-<<<<<<< HEAD
-        await browser.close().catch(() => {});
-        job.browser = null;
-=======
         job.browser = null;
         await browser.close().catch(() => {});
->>>>>>> 9bf53f94d74b41cb9d619fe9cbb63abf8c77cb05
         alive();
 
         log("🎬 4/5 Stitching video with FFmpeg...");
@@ -698,8 +612,4 @@ process.on('SIGINT', shutdown);
 process.on('uncaughtException', (e) => console.error('uncaught:', e));
 process.on('unhandledRejection', (e) => console.error('unhandled:', e));
 
-<<<<<<< HEAD
-app.listen(3000, () => console.log('✅ Server running at http://localhost:3000'));
-=======
 app.listen(process.env.PORT || 3000, '0.0.0.0', () => console.log('✅ Server running on port ' + (process.env.PORT || 3000)));
->>>>>>> 9bf53f94d74b41cb9d619fe9cbb63abf8c77cb05
