@@ -398,6 +398,89 @@ app.post('/api/render', async (req, res) => {
         await sleep(500);
 
         let firstBuf = null;
+        const framesPerChunk = 300; // 10 seconds at 30fps
+        const numChunks = Math.ceil(totalFrames / framesPerChunk);
+        
+        log(`🍰 Splitting into ${numChunks} chunks of 10 seconds each...`);
+
+        for (let chunk = 0; chunk < numChunks; chunk++) {
+            const startFrame = chunk * framesPerChunk;
+            const endFrame = Math.min(totalFrames, startFrame + framesPerChunk);
+            
+            log(`🎬 Rendering Chunk ${chunk + 1}/${numChunks} (Frames ${startFrame}-${endFrame})...`);
+            
+            // Restart Chromium for each chunk to prevent memory crashes
+            const chunkBrowser = await puppeteer.launch({
+                executablePath: CHROME_PATH, headless: true, dumpio: false, args: CHROME_ARGS,
+                userDataDir: path.join(workDir, 'profile_' + chunk),
+                defaultViewport: { width: 720, height: 1280, deviceScaleFactor: 1 }
+            });
+            const chunkPage = await chunkBrowser.newPage();
+            await chunkPage.setContent(finalHtml, { waitUntil: 'domcontentloaded', timeout: 30000 });
+            await chunkPage.waitForFunction('typeof window.seek === "function"', { timeout: 20000 });
+            await sleep(2000); // Let assets load
+
+            for (let i = startFrame; i < endFrame; i++) {
+                alive();
+                const t0 = Date.now();
+                await chunkPage.evaluate(async (t) => {
+                    await window.seek(t);
+                    await Promise.race([
+                        new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+                        new Promise((r) => setTimeout(r, 150))
+                    ]);
+                }, i / FPS);
+
+                const framePath = path.join(framesDir, `frame_${String(i).padStart(5, '0')}.jpg`);
+                await chunkPage.screenshot({ path: framePath, type: 'jpeg', quality: 90, optimizeForSpeed: true });
+                const ms = Date.now() - t0;
+
+                if (i === 0 || i % 30 === 0 || i === totalFrames - 1) {
+                    const buf = fs.readFileSync(framePath);
+                    preview(buf.toString('base64'), i + 1);
+                    log(`🎞️ Frame ${i + 1} / ${totalFrames} (${ms}ms)`);
+                }
+            }
+            await chunkBrowser.close();
+            log(`✅ Chunk ${chunk + 1} done.`);
+        }
+        
+        job.browser = null; await browser.close().catch(() => {});
+                if (attempt === GL_MODES.length - 1) throw new Error('Chromium keeps crashing on this page. See the log lines above.');
+                log('🔁 Trying the next graphics mode...');
+                continue;
+            }
+            hasSeek = info.seek;
+            log(`🧪 seek: ${info.seek ? '✅' : '❌'} | WebGL asks: ${info.gl.join(', ') || 'none'} | canvas: ${info.canvases} | THREE: ${info.three ? '✅' : '❌'} | GLTFLoader: ${info.gltf ? '✅' : '❌'}`);
+            if (!hasSeek) {
+                if (attempt < GL_MODES.length - 1 && pageErrors.some((m) => /webgl/i.test(m))) {
+                    log('🔁 Page could not create WebGL, trying the next graphics mode...');
+                    job.browser = null; await browser.close().catch(() => {});
+                    continue;
+                }
+        if (!hasSeek) throw new Error('window.seek(t) is not defined, so the video would only show the background. Page errors: ' + (pageErrors.slice(-3).join(' | ') || 'none') + '. Chromium: ' + (recentChrome(5) || 'nothing') + '. WebGL asks: ' + (info.gl.join(', ') || 'none'));
+            }
+
+            // Health check: draw a couple of frames, then make sure the GPU process did not die (white box + sad face)
+            const health = await page.evaluate(async () => {
+                try { await window.seek(0); await window.seek(0.1); } catch (e) {}
+                await new Promise((r) => setTimeout(r, 800));
+                const ctxs = window.__ctx || [];
+                return { contexts: ctxs.length, lost: ctxs.filter((c) => c.isContextLost()).length };
+            }).catch((e) => ({ error: String(e.message || e) }));
+            log(`🧪 Graphics [${mode.name}]: ${health.error ? 'Chromium crashed: ' + health.error.slice(0, 80) : `${health.contexts} WebGL context(s), ${health.lost} lost`}`);
+            if (health.error || health.lost > 0) {
+                log('⚠️ WebGL died. Chromium said:\n' + (recentChrome(6) || '(nothing)'));
+                job.browser = null; await browser.close().catch(() => {});
+                if (attempt === GL_MODES.length - 1) throw new Error('WebGL crashed in every graphics mode on this device. See the Chromium lines above.');
+                log('🔁 Trying the next graphics mode...');
+                continue;
+            }
+            glOk = true;
+        }
+        await sleep(500);
+
+        let firstBuf = null;
         for (let i = 0; i < totalFrames; i++) {
             alive();
             const t0 = Date.now();
