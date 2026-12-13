@@ -431,8 +431,12 @@ app.post('/api/render', async (req, res) => {
                     ]);
                 }, i / FPS);
 
+                // FAST CAPTURE: Extract pixels directly from the canvas
+                const frameBase64 = await chunkPage.evaluate(() => {
+                    return document.querySelector('canvas').toDataURL('image/jpeg', 0.8).split(',')[1];
+                });
                 const framePath = path.join(framesDir, `frame_${String(i).padStart(5, '0')}.jpg`);
-                await chunkPage.screenshot({ path: framePath, type: 'jpeg', quality: 90, optimizeForSpeed: true });
+                fs.writeFileSync(framePath, frameBase64, 'base64');
                 const ms = Date.now() - t0;
 
                 if (i === 0 || i % 30 === 0 || i === totalFrames - 1) {
